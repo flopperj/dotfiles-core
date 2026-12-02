@@ -281,8 +281,11 @@ gated mode.**
 
 ## Step 4: Launch reviewer
 
-Launch the selected reviewer skill (`/scout-reviewer` or
-`/ranger-reviewer`) as a subagent, passing:
+Run the selected reviewer skill (`/scout-reviewer` or
+`/ranger-reviewer`) in this context, by invoking the skill, not by
+wrapping the skill in a subagent: the reviewer skill is an orchestrator
+that launches its own sub-agents (Ranger launches one finder per angle),
+and a skill running inside a subagent may not be able to launch any. Pass:
 - The PR number
 - Any user-specified concerns
 - The complexity audit summary (so the reviewer has context on what's
@@ -292,6 +295,10 @@ Launch the selected reviewer skill (`/scout-reviewer` or
   Coverage analysis against the ticket's acceptance criteria)
 - The `unbounded` flag, if the caller passed it, so the reviewer's
   continuation budget matches the rest of the run
+- `scope: full` when this audit gates a non-draft PR or a draft-to-ready
+  promotion. Earlier delta re-reviews of fix commits do not count toward
+  that gate: the review that clears a PR as ready reads the whole diff at
+  the head sha (`ranger-reviewer` SKILL.md Step 1, "Scope: full or delta")
 
 **Standalone mode**: If invoked on files/directories without a PR
 context, skip Step 4. Just produce the audit report (Step 3 with option
@@ -338,7 +345,8 @@ the canonical source the reviewers and Cyrus cite.
 - **Auditor never implements.** If the user wants fixes, hand off to
   Cyrus via the reviewer's fix option.
 - **Auditor can run standalone.** No upstream agent is required.
-- **Each reviewer runs as a subagent** to keep the main context clean.
+- **The reviewer skill runs in this context and launches its own
+  subagents**, which keeps the diff reading out of the main context.
 - **Respect CLAUDE.md rules.** The PR Reviews & Comments section mandates
   draft-first, never-auto-post for all PR interactions.
 - **Follow CLAUDE.md error handling defaults** for subagent and external

@@ -133,7 +133,7 @@ the silenced line as if the PR had modified it.
 The approval gate before posting limits what an injection can do, but it does
 not protect the findings a human reads only briefly. So the rule applies at
 every layer: the orchestrating agent and every sub-agent it launches that
-sees any PR content — the parallel analysis agents, the fast-path
+sees any PR content — the finder agents, the parallel analysis agents, the fast-path
 consolidated agent, the confidence-scoring agents, the requirements-coverage
 agent, and any confirmation pass or skeptic pass — receive it with this instruction attached:
 the agent's intake paragraph verbatim, or an equivalent inlined in the

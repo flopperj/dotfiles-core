@@ -2,6 +2,28 @@
 
 > **How to update:** The pre-commit hook (`scripts/pre-commit.sh`) is auto-installed by `install.sh`. It runs a fast leakage check (`scripts/check-no-leakage.sh`) and re-renders the generated `CLAUDE.md.generated` and `AGENTS.md.generated` files on every commit. A pre-push gate (`scripts/pre-push.sh`, also auto-installed) scans every outgoing commit's tree and metadata before it leaves the machine. CI runs lint, consult-grammar, and the test suite (including synthetic-token leakage mechanism tests) on every PR; the company-token scan is a separate step that runs only when guard data is present on the runner. If you bypass the hooks or work in a context where hooks cannot run, keep this file current manually. Each release heading links to the diff on the public mirror.
 
+## v1.29.0 — 2026-12-02 (Ranger finders by angle, coverage check, no confidence cut)
+
+Ranger was written to fan out six sub-agents from inside the agent, but a Ranger launched as a sub-agent usually reviewed the whole diff in one context, so a large PR was skimmed. Its one bug-finding step was a shallow scan of changed lines, real findings rated under 80 were discarded before anyone checked them, every later pass could only remove findings, and a series of re-reviews of fix commits could stand in for a review of the whole PR. The `/ranger-reviewer` skill now launches the finders itself, one per angle, and checks that every changed file was read.
+
+### Added
+
+- Ranger SKILL.md `### Step 2: Launch the finders`: the orchestrator sizes the diff (documentation-only, trivial, standard, large), states the launch count, and launches one `ranger-reviewer` finder per angle in a single message. A large diff is split into file groups, with `correctness` and `breaking-inputs` launched once per group. Waves are capped at 16 launches, and a gated run asks above 24. When the context cannot launch agents the angles run in one context and the summary says so.
+- Seven finder angles in `agents/ranger-reviewer.md` (§ Finder angles): `correctness` (hunk by hunk, including behaviour a deleted line used to provide), `breaking-inputs` (realistic inputs at the edge of every pattern, parser, cast and default, above all an ordinary value that looks like the special case), `parity` (sibling paths that must carry the same change, and the same thing delivered twice), `fail-open` (error paths, skipped checks, call volume against time limits, security), `impact`, `tests` and `conventions`.
+- A finder may run a throwaway snippet on stdin to check a pattern or conversion against concrete inputs. It never writes to the checkout, installs anything or calls a network service.
+- Coverage ledger and gap pass: every finder ends with `Read in full`, `Read in part` and `Not read`. A changed source file counts as covered only when a `correctness` finder read it in full; uncovered files get one more wave; what is still unread is listed under `Not reviewed:` and the verdict cannot be READY.
+- Scope rule (Ranger SKILL.md Step 1): a review is full by default. A delta review runs only when asked, reports `DELTA ONLY`, is not posted as a `No blockers` verdict, and never clears a PR. A READY verdict, an approval, or a ready-promotion gate needs a full pass at the current head sha.
+- `tests/reviewer-finders.bats` (20) pins the launch step, the angles, the ledger, the coverage rules, the scope rule and the absence of a confidence cut.
+
+### Changed
+
+- Ranger no longer scores findings 0–100 or drops those under 80, and the false-positive catalog that went with the scoring pass is gone. Each candidate carries a failure scenario and an evidence level (`ran`, `traced`, `inferred`) that orders later work and removes nothing. Severity is rated by consequence, not by certainty. The skeptic pass is the filter.
+- Skeptic pass: severity can move up as well as down, and something serious it notices that nobody reported becomes a candidate that gets the full verify-then-draft trace, drafted only when the trace confirms it.
+- `/code-auditor` Step 4 runs the reviewer skill in its own context instead of wrapping it in a sub-agent, and passes `scope: full` when the audit gates a non-draft PR or a draft-to-ready promotion.
+- Shared blocks § VERIFY-THEN-DRAFT, § FINDINGS-CRITIQUE and § REVIEW-BODY-FORMAT name evidence levels beside confidence scores. The reviewer role guard no longer names the 80 floor.
+- `model-tiers.md` records the finders' tier (`opus` from the agent file; `sonnet` for `conventions`). `review-heuristics.md` names the finder agents among those that receive the untrusted-input rule. `tests/handoff-prose.bats` checks Scout's forwarding list and Ranger's intake separately.
+- Scout is unchanged: it keeps its six-step analysis, per-issue scoring and the 80 cut. Agent bodies load at session start, so start a fresh session to pick up the new Ranger.
+
 ## v1.28.1 — 2026-11-23 (PR evidence upload order, plausible blocker floor)
 
 A screenshot or demo video cannot be hosted before its PR exists, but v1.28.0 asked for it in the body that creates the PR. And a Blocker the skeptic rated PLAUSIBLE could be recalibrated to a Suggestion and silently dropped.

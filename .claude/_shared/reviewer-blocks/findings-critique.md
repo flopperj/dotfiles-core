@@ -21,6 +21,6 @@ After the per-finding lines, output a single verdict line:
 
 **Hard rule: if the verdict is RETHINK, do not draft any comments.** Surface the verdict to the user, propose a re-prompt of the reviewer with explicit narrower scope, and gate on user approval before re-running.
 
-**Hard rule: this pass is orchestrator-side, not agent-side.** The reviewer agent's confidence score is a self-assessment; same-model self-critique biases toward keeping its own findings. The orchestrator runs in a fresh context and is the credible demoter.
+**Hard rule: this pass is orchestrator-side, not agent-side.** The reviewer agent's confidence score or evidence level is a self-assessment; same-model self-critique biases toward keeping its own findings. The orchestrator runs in a fresh context and is the credible demoter.
 
 The orchestrator surfaces the entire critique block (per-finding lines + verdict) **above the gate menu**, so the user sees the bar-fit pass before choosing post / edit / approve / fix / done. If the user picks `e` (edit), the per-finding ⚠️/❌ lines double as a starting list of cuts.
