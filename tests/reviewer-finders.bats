@@ -643,7 +643,7 @@ _cut_hits() {
         grep -qF -- "$p" <<<"$s3" || { echo "missing in step 3: $p"; return 1; }
     done
     grep -qF 'is a reason only a person can clear (Step 3 § Hold line)' <<<"$(_flat <(_launch_section))" || return 1
-    for p in 'Three changes in a lock file are `not settled` even beside a manifest change, because a manifest does not explain them: an entry whose source (registry host or URL) differs from the file'"'"'s other entries, unless a manifest or registry configuration file in this PR names that source; a source every entry shares that differs from the one the base version'"'"'s entries shared, unless a manifest or registry configuration file, in this PR or at the base, names it (a lock file with no base version has nothing to compare, so this one does not apply to it); and an integrity or checksum value that changed while its version did not' \
+    for p in 'Three changes in a lock file are `not settled` even beside a manifest change, because a manifest does not explain them: an entry whose source (registry host or URL) differs from the file'"'"'s other entries, unless a manifest or registry configuration file in this PR names that source; a source every entry shares that the base version'"'"'s entries did not all share, unless a manifest or registry configuration file, in this PR or at the base, names it (a lock file with no base version has nothing to compare, so this one does not apply to it, and its hand-edit line says the source was not compared); and an integrity or checksum value that changed while its version did not' \
         'only, when a generated, vendored, lock or snapshot file was set aside'; do
         grep -qF -- "$p" <<<"$agent" || { echo "missing in agent: $p"; return 1; }
     done
@@ -797,7 +797,7 @@ _cut_hits() {
     grep -qF 'split them into two groups' <<<"$(_flat <(_launch_section))" || return 1
     grep -qF '`one file, larger than one finder can read`' <<<"$(_flat <(_launch_section))" || return 1
     grep -qF 'A single file is never split: one whose finder carried the turn-limit note and had only that file stays under `Not reviewed:`' <<<"$(_flat <(_launch_section))" || return 1
-    grep -qF 'a one-file finder that failed any other way (an error, a timeout) is in the gap pass like any other uncovered file, and if it is still not covered its file counts as `open coverage`, not `too large`. A one-file finder that lists its file as read in part counts as carrying the note' <<<"$(_flat <(_launch_section))" || return 1
+    grep -qF 'a one-file finder that failed any other way (an error, a timeout) is in the gap pass like any other uncovered file, and if it is still not covered its file counts as `open coverage`, not `too large`. A one-file finder that ends with the sentinel and lists its file as read in part is treated the same way: the file stays under `Not reviewed:` with that reason' <<<"$(_flat <(_launch_section))" || return 1
     grep -qF 'A single file is not split: one whose finder carried the turn-limit note and had only that file is not relaunched' <<<"$(_flat <(_step3_section))" || return 1
     grep -qF 'A one-file finder that failed any other way is relaunched like any open entry' <<<"$(_flat <(_step3_section))" || return 1
     ! grep -qF 'could not read alone' "$RANGER_SKILL" || return 1
@@ -869,7 +869,8 @@ _cut_hits() {
         '(its `review_result` names an issue count, or its blockers list is not empty)' \
         'or its Merge Readiness is `INCOMPLETE` or `DELTA ONLY`): the ticket is **held as unfinished**, whether or not item 3 holds it too' \
         "invoke the reviewer skill the pipeline's result names (the one after the arrow when the auditor routed; the one item 1 gives when none is named)" \
-        'A ticket that finished with a code change (an advisory ticket has no review) for which neither a `review_result` nor a review the swarm ran itself on a best-of-N attempt reached this step is held as an unfinished review, with the reason `no review result` and the class `review`'; do
+        'A ticket that finished with status done, for which neither a `review_result` nor the review the swarm ran itself on the best-of-N attempt it chose reached this step, is held as an unfinished review, with the reason `no review result` and the class `review`' \
+        '(an advisory ticket has no review and is not held)'; do
         grep -qF -- "$p" <<<"$(_flat "$SWARM_SKILL")" || { echo "missing in swarm skill: $p"; return 1; }
     done
     for p in 'The report lists, for each finished ticket, its `review_result` copied word for word from that ticket'"'"'s entry in `results`' \
