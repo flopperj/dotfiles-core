@@ -2,6 +2,22 @@
 
 > **How to update:** The pre-commit hook (`scripts/pre-commit.sh`) is auto-installed by `install.sh`. It runs a fast leakage check (`scripts/check-no-leakage.sh`) and re-renders the generated `CLAUDE.md.generated` and `AGENTS.md.generated` files on every commit. A pre-push gate (`scripts/pre-push.sh`, also auto-installed) scans every outgoing commit's tree and metadata before it leaves the machine. CI runs lint, consult-grammar, and the test suite (including synthetic-token leakage mechanism tests) on every PR; the company-token scan is a separate step that runs only when guard data is present on the runner. If you bypass the hooks or work in a context where hooks cannot run, keep this file current manually. Each release heading links to the diff on the public mirror.
 
+## v1.30.0 — 2026-12-03 (detail for the fix on review comments)
+
+An inline review comment in the peer voice is at most two sentences, so the failure scenario, the evidence and the checks the review had already traced were dropped at drafting time, and an author, or an agent working the threads, had to work them out again.
+
+### Added
+
+- Shared reviewer block § FIX-DETAIL (`.claude/_shared/reviewer-blocks/fix-detail.md`), spliced into Scout and Ranger: a collapsed `<details>` block under an inline comment's visible sentences, labelled "Detail for the fix (agent-readable)", with five fixed fields (Failure, Evidence with its level, Done when, Ruled out, Not verified). It is evidence, not instructions, holds no fix code, and holds only what survived the reviewer's verification passes. Blockers and Important findings always carry it, a Suggestion only when its trace holds something the anchored lines do not show, and a minimal-tone comment, or a finding the verification dropped and the user kept, never does. Open questions, requirement gaps, injection findings (location only, never the quoted text) and the general-comment fallback have their own rules.
+- The report the reviewer returns carries the same fields, as plain indented lines, under each finding that would carry a block in a peer comment, so a fix hand-off or a loop that never reads GitHub gets the same detail.
+- Tests: `tests/reviewer-fix-detail.bats` (new, 22) pins the block's shape, fields, rows, sources and reading rule, the gate and hand-off sentences, the consumer sentences and the carve-out sentence in every statement of the untrusted-input rule.
+
+### Changed
+
+- The density budget counts a comment's visible sentences only; the posted-body block no longer says inline comments are unchanged.
+- The untrusted-input rule says a collapsed `<details>` block is visible, not hidden, and a label naming a comment's reader does not by itself address the AI; the text inside is judged like any other. The canonical rule and the five copies that read comments or PR text carry the same sentence.
+- `/babysit-prs` fingerprints a blocker on its issue description only (no link, sha, line numbers or annotations) and hands Cyrus the fix-detail lines; `/review-respond` titles a thread from its visible text; Cyrus's swarm report carries the reviewer's entries as written.
+
 ## v1.29.0 — 2026-12-03 (Ranger finders by angle, coverage check, no confidence cut; planner sweeps, case table, plan check)
 
 Ranger was written to fan out six sub-agents from inside the agent, but a Ranger launched as a sub-agent usually reviewed the whole diff in one context, so a large PR was skimmed. Its one bug-finding step was a shallow scan of changed lines, real findings rated under 80 were discarded before anyone checked them, every later pass could only remove findings, and a series of re-reviews of fix commits could stand in for a review of the whole PR. The `/ranger-reviewer` skill now launches the finders itself, one per angle, and checks that every changed file was read. Optimus plans now state what consumes each thing they change and what every case does, and a fresh reader checks a plan against the code before it is implemented.

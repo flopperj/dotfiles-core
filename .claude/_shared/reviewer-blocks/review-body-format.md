@@ -1,6 +1,6 @@
 #### Posted review body
 
-The review `body` — the top of the pending review that carries the inline comments, and the body of an approval — follows one shape, so a reader of a long PR thread finds the verdict, the sha it applies to, and what is still open without reading the inline comments first. Inline comments are unchanged: anchored, one concern each, within the tone budget.
+The review `body` — the top of the pending review that carries the inline comments, and the body of an approval — follows one shape, so a reader of a long PR thread finds the verdict, the sha it applies to, and what is still open without reading the inline comments first. Inline comments are anchored, one concern each, within the tone budget, with a fix-detail block where § FIX-DETAIL calls for one.
 
 ```
 🤖 **<Verdict> @ `<short-sha>`**
