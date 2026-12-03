@@ -118,7 +118,8 @@ teardown() {
         'store the entry'"'"'s text after its opening sentence, word for word' \
         'set `complete = false` and `incomplete = "no review result"`' \
         '`person` only when the text says `A review can clear: nothing`, and `review` for anything else, `no review result` and a record written in an older form included' \
-        'For `person`: a second review writes the same line, so none is offered'; do
+        'For `person`: a second review writes the same line, so none is offered' \
+        'The loop never approves or merges a held PR and never clears the hold at the same SHA'; do
         grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
     done
     [ "$(grep -c '"review_complete": true' "$BABYSIT_SKILL_MD")" -eq 2 ] || return 1
@@ -135,7 +136,8 @@ teardown() {
         '`review_complete` is `last_review.complete` for the current head SHA. Pass `true` only when it is stored as `true`; the gate holds on anything else, an absent field included'; do
         grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
     done
-    jq -er '.["$schema_notes"].per_pr_record.last_review.complete' "$schema" | grep -qF 'its verdict is not INCOMPLETE or DELTA ONLY'
+    jq -er '.["$schema_notes"].per_pr_record.last_review.complete' "$schema" | grep -qF 'its verdict is not INCOMPLETE or DELTA ONLY' || return 1
+    jq -er '.["$schema_notes"].per_pr_record.last_review.incomplete' "$schema" | grep -qF 'the verdict word when the verdict is INCOMPLETE or DELTA ONLY and no entry was written'
 }
 
 @test "the Actor runs the review in its own context" {
@@ -165,9 +167,17 @@ teardown() {
     done
     ! grep -qF 'Review this tick iff **both**' <<<"$flat" || return 1
     for p in '| none, or `transition_kind` is `newly_discovered` | yes |' \
-        '| its `sha` differs from `head_sha` (a `new_commit`, or the user asked for this SHA to be reviewed again: § A held review) | yes |' \
-        'own PR, or an `authored_by_me` that is anything but the JSON boolean `false`, `null` or absent' \
-        'a value that is not one is read in the direction that holds, so the string `"true"` is not true for a review fact or for the blast radius, and is not false for `auto-approve?`, which then skips the approval'; do
+        '| its `sha` differs from `head_sha` (a `new_commit`, or the user asked for this SHA to be reviewed again: § A held review) | yes |'; do
+        grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
+    done
+}
+
+@test "the gate facts are JSON booleans, and a look-alike value is read in the direction that holds" {
+    local p flat
+    flat="$(tr '\n' ' ' <"$BABYSIT_SKILL_MD" | tr -s ' ')"
+    for p in 'own PR, or an `authored_by_me` that is anything but the JSON boolean `false`, `null` or absent' \
+        'a value that is not one is read in the direction that holds, so the string `"true"` is not true for a review fact or for the blast radius, and is not false for `auto-approve?`, which then skips the approval' \
+        '`draft`, `human_changes_requested` and the four engagement signals of Step 4 are JSON booleans too, read the other way: every gate that reads them holds on any value but `false`, `null` or an absent field, so `1` or the string `"false"` holds, except `rearm?`, which compares `draft` as text to spot a draft turning ready and holds nothing'; do
         grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
     done
     ! grep -qF 'the gate reads the string `"true"` as not true' <<<"$flat"

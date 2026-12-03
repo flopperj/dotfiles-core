@@ -154,7 +154,7 @@ if (!planValid) {
   // whose null fields fail the caller's swarm-context schema validation
   // by design, so team-lead/SKILL.md's prose fallback takes over.
   log('Aborting: args did not parse as a valid wave plan (expected JSON with a non-empty "waves" array of { index, tickets[], parallel }).')
-  result = { waves: null, sequencing_reasons: null, domain: null, blocked: null }
+  result = { waves: null, sequencing_reasons: null, domain: null, blocked: null, results: null }
 } else {
   const waves = plan.waves.map((w) => ({
     index: w.index,
@@ -171,6 +171,9 @@ if (!planValid) {
   const accumulator = []
   const blocked = []
   const advisory = []
+  // The swarm's PR gate reads each done ticket's review_result from its
+  // summary here; a ticket missing from this list reaches it with no result.
+  const ticketResults = []
 
   for (const wave of waves) {
     phase(`Wave ${wave.index}`)
@@ -231,6 +234,7 @@ if (!planValid) {
           log(`Wave ${wave.index} — ${key}: ADVISORY — ${verdict}`)
         } else {
           entries.push({ ticket: key, status: 'done', summary: r.summary, files })
+          ticketResults.push({ ticket: key, status: 'done', summary: r.summary, files })
           log(`Wave ${wave.index} — ${key}: done — ${files.length} file(s) touched.`)
         }
       }
@@ -245,8 +249,8 @@ if (!planValid) {
 
   log(`All waves complete: ${advisory.length} advisory, ${blocked.length} blocked ticket(s)${blocked.length > 0 ? ` (${blocked.join(', ')})` : ''}.`)
   // `advisory` is optional in swarm-context.json; emitted always so the caller
-  // never has to distinguish "none" from "not reported".
-  result = { waves, sequencing_reasons: sequencingReasons, domain, blocked, advisory }
+  // never has to distinguish "none" from "not reported". `results` is required.
+  result = { waves, sequencing_reasons: sequencingReasons, domain, blocked, advisory, results: ticketResults }
 }
 
 // Machine-consumable return only — narration stays in the log above.

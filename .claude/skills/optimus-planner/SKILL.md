@@ -89,7 +89,7 @@ The Plan Critique is Optimus scoring its own plan. Before the gate, one fresh-co
 >
 > Rate each objection:
 >
-> - **CONFIRMED** — the code shows it, and you cite the `path:line`.
+> - **CONFIRMED** — the code shows it, and you cite the `path:line`; for an objection about the plan's own text, cite the plan file's `path:line`.
 > - **PLAUSIBLE** — the code is consistent with it and you found nothing that rules it out, but it depends on something you could not verify here. Say exactly what.
 >
 > Return one line per objection, one line for every probe that found none, then the sentinel on its own last line, and nothing else:

@@ -260,6 +260,7 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
     printf '%s\n' "$s" | grep -qF 'Do not resume or relaunch it' || return 1
     printf '%s\n' "$s" | grep -qF 'The revised plan is not probed again and not sent back again' || return 1
     printf '%s\n' "$s" | grep -qF 'A CONFIRMED line with no `path:line` counts as PLAUSIBLE from here on' || return 1
+    printf '%s\n' "$s" | grep -qF -- '> - **CONFIRMED** — the code shows it, and you cite the `path:line`; for an objection about the plan'"'"'s own text, cite the plan file'"'"'s `path:line`.' || return 1
     row="$(printf '%s\n' "$s" | grep -F '| has only PLAUSIBLE objections | No revision. |')"
     [ -n "$row" ] && [ "${row%| \`unverified\` |}" != "$row" ] || return 1
     row="$(printf '%s\n' "$s" | grep -F '| has six `nothing found` lines | Nothing. |')"
@@ -317,7 +318,8 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
 @test "aristotle skill: runs the same plan check and hold rule by pointer and defines neither" {
     _flat "$ARI_SKILL" | grep -q 'run the plan check that ./optimus-planner. Step 1b defines' || return 1
     _flat "$ARI_SKILL" | grep -q 'do not invoke the skill' || return 1
-    _flat "$ARI_SKILL" | grep -q 'exactly as ./optimus-planner. Step 2 § What holds the hand-off says' || return 1
+    _flat "$ARI_SKILL" | grep -q 'exactly as ./optimus-planner. Step 2 § What holds the hand-off says, in both modes' || return 1
+    _flat "$ARI_SKILL" | grep -qF 'Log the plan summary and, unless that rule holds the hand-off, auto-proceed to Step 5' || return 1
     ! grep -q 'missed-consumer' "$ARI_SKILL" || return 1
     ! grep -q 'What holds the hand-off\.\*\*' "$ARI_SKILL" || return 1
     [ "$(_line_of '**Questions-only reply.**' "$ARI_SKILL")" -lt "$(_line_of '**Plan check.**' "$ARI_SKILL")" ] || return 1

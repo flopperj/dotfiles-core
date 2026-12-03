@@ -334,7 +334,7 @@ The downstream reviewer (Scout or Ranger) is responsible for four
 disciplines that the auditor does NOT re-implement:
 
 1. **Verify findings before drafting comments.** The reviewer's
-   confidence score is self-assessment; the reviewer orchestrator traces
+   confidence score (Scout) or evidence level (Ranger) is self-assessment; the reviewer orchestrator traces
    each finding to the code before drafting. See the chosen reviewer's SKILL.md (`scout-reviewer` / `ranger-reviewer`) § VERIFY-THEN-DRAFT.
 2. **Stress-test findings for senior-staff bar-fit.** After verification,
    the reviewer orchestrator demotes or drops findings that nick rather

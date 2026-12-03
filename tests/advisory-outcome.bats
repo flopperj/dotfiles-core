@@ -83,7 +83,7 @@ SWARM_CONTEXT="$DOTFILES_DIR/.claude/workflows/schemas/swarm-context.json"
     grep -q "enum: \['done', 'advisory', 'blocked'\]" "$wf" || return 1
     grep -q "verdict: { type: 'string' }" "$wf" || return 1
     grep -q "r.status === 'advisory'" "$wf" || return 1
-    grep -q "result = { waves, sequencing_reasons: sequencingReasons, domain, blocked, advisory }" "$wf" || return 1
+    grep -q "result = { waves, sequencing_reasons: sequencingReasons, domain, blocked, advisory, results: ticketResults }" "$wf" || return 1
     # The pipeline prompt tells the agent when to answer advisory.
     grep -q '"status": "done" if the pipeline produced a PR, "advisory" if' "$wf" || return 1
 }

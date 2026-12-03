@@ -1421,7 +1421,7 @@ JSON
 
 @test "FAIL-OPEN gate: a hold-direction fact that is neither true nor false holds" {
     local v pr
-    for v in 1 '"yes"' '"TRUE"'; do
+    for v in 1 '"yes"' '"TRUE"' '"false"'; do
         pr="$(_pr_clean_own | jq ".draft = $v")"
         run "$GATE" merge-gate --pr "$pr"
         [ "$output" = "HOLD:draft" ] || { echo "draft=$v: $output"; return 1; }

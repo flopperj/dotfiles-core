@@ -187,6 +187,7 @@ _cut_hits() {
     grep -qF 'Do not filter your own candidates' "$RANGER_AGENT" || return 1
     grep -qF 'Rate severity by consequence, not by how sure you are' "$RANGER_AGENT" || return 1
     grep -qF 'Nothing else is removed here' <<<"$s" || return 1
+    grep -qF 'keep the higher severity and the stronger evidence level (`ran` over `traced` over `inferred`)' <<<"$s" || return 1
     grep -qF 'No candidate is dropped for a low evidence level' <<<"$s"
 }
 
@@ -251,7 +252,7 @@ _cut_hits() {
     grep -qF 'never READY while a changed source file is under `Read in part` or `Not read`' "$RANGER_AGENT"
 }
 
-@test "a large diff is split into file groups and the launch count is stated first" {
+@test "a large diff is split into file groups, the launch count is stated first, and a trivial diff runs single-pass" {
     local s p
     s="$(_launch_section)"
     for p in 'File groups' 'Every changed source file is in exactly one group' \
@@ -293,6 +294,7 @@ _cut_hits() {
     for p in 'Scope: full or delta' 'is the default, re-reviews included' \
         '`DELTA ONLY` is what a delta review reports where a full review would say READY, and it is never posted' \
         'A readiness verdict needs a full pass at the current head' \
+        'If it did not, or the head has moved since, run the full pass' \
         'It is not posted as a `No blockers` verdict'; do
         grep -qF -- "$p" "$RANGER_SKILL" || { echo "missing: $p"; return 1; }
     done
@@ -425,7 +427,8 @@ _cut_hits() {
     step3="$(_step3_section)"
     ! grep -qF 'included in the findings above with confidence scores' <<<"$step3" || return 1
     grep -qF 'included in the findings above with confidence scores' "$DOTFILES_DIR/.claude/skills/scout-reviewer/SKILL.md" || return 1
-    grep -qF 'scores confidence' "$DOTFILES_DIR/.claude/skills/scout-reviewer/SKILL.md"
+    grep -qF 'scores confidence' "$DOTFILES_DIR/.claude/skills/scout-reviewer/SKILL.md" || return 1
+    grep -qF "The reviewer's confidence score (Scout) or evidence level (Ranger) is self-assessment" <<<"$(_flat "$AUDITOR_SKILL")"
 }
 
 @test "posting is offered only for a single-pass review, and the File groups line is a map, not a fence" {
@@ -570,7 +573,9 @@ _cut_hits() {
     for p in '- [review-incomplete] Not a finding. This review does not stand for the whole change at <short-sha>. A review can clear: <reasons, or `nothing`>. Only a person can clear: <reasons, or `nothing`>.' \
         '| `open coverage: <the entries>` | `Not reviewed:` or `Angles not run:` has an entry that is not for a file too large for one finder | a review can clear |' \
         '| `delta scope <old-sha>..<head-sha>` | the scope is delta | a review can clear |' \
-        '| `too large: <what>` | a single file one finder could not read alone (2.3), with every entry that file has under either list; or an autonomous run above the launch limit (2.1), written as its launch count | only a person can clear |' \
+        '| `too large: <what>` | a single file whose finder carried the turn-limit note and had only that file (2.3), with every entry that file has under either list; or an autonomous run above the launch limit (2.1), written as its launch count | only a person can clear |' \
+        'an autonomous caller holds on it' \
+        'A reason only a person can clear does not stop READY by itself: the verdict sentence names the files' \
         '| `unaccounted: <files>` | the hand-edit check left a set-aside file `not settled` | only a person can clear |' \
         '| `binary: <files>` | a binary file this PR adds or changes is not an image (2.1), whatever else the PR changes | only a person can clear |' \
         'It is `person` only when `A review can clear:` says `nothing`' \
@@ -633,11 +638,12 @@ _cut_hits() {
         grep -qF -- "$p" <<<"$agent" || { echo "missing in agent: $p"; return 1; }
     done
     s3="$(_flat <(_step3_section))"
-    for p in '1 not settled' 'never says `clean`' 'moves no verdict row' 'puts the hold line on the report'; do
+    for p in '1 not settled' 'never says `clean`' 'moves no verdict row' 'puts the hold line on the report' \
+        'A `hand edit` finding that Steps 2b–2d drop leaves its file `not settled`'; do
         grep -qF -- "$p" <<<"$s3" || { echo "missing in step 3: $p"; return 1; }
     done
     grep -qF 'is a reason only a person can clear (Step 3 § Hold line)' <<<"$(_flat <(_launch_section))" || return 1
-    for p in 'Two changes in a lock file are `not settled` even beside a manifest change, because a manifest does not explain them: an entry whose source (registry host or URL) differs from the file'"'"'s other entries, unless a manifest or registry configuration file in this PR names that source; and an integrity or checksum value that changed while its version did not' \
+    for p in 'Two changes in a lock file are `not settled` even beside a manifest change, because a manifest does not explain them: an entry whose source (registry host or URL) differs from the file'"'"'s other entries, unless a manifest or registry configuration file in this PR names that source, or a source every entry shares, new since the base, that no manifest or registry configuration file, in this PR or at the base, names; and an integrity or checksum value that changed while its version did not' \
         'only, when a generated, vendored, lock or snapshot file was set aside'; do
         grep -qF -- "$p" <<<"$agent" || { echo "missing in agent: $p"; return 1; }
     done
@@ -790,7 +796,26 @@ _cut_hits() {
 @test "the gap pass splits a capped finder's files and names a file it cannot split" {
     grep -qF 'split them into two groups' <<<"$(_flat <(_launch_section))" || return 1
     grep -qF '`one file, larger than one finder can read`' <<<"$(_flat <(_launch_section))" || return 1
-    grep -qF 'A single file is not split: one a finder already could not read alone is not relaunched' <<<"$(_flat <(_step3_section))"
+    grep -qF 'A single file is never split: one whose finder carried the turn-limit note and had only that file stays under `Not reviewed:`' <<<"$(_flat <(_launch_section))" || return 1
+    grep -qF 'a one-file finder that failed any other way (an error, a timeout) is in the gap pass like any other uncovered file, and if it is still not covered its file counts as `open coverage`, not `too large`' <<<"$(_flat <(_launch_section))" || return 1
+    grep -qF 'A single file is not split: one whose finder carried the turn-limit note and had only that file is not relaunched' <<<"$(_flat <(_step3_section))" || return 1
+    grep -qF 'A one-file finder that failed any other way is relaunched like any open entry' <<<"$(_flat <(_step3_section))" || return 1
+    ! grep -qF 'could not read alone' "$RANGER_SKILL" || return 1
+    ! grep -qF 'could not finish alone' "$RANGER_SKILL"
+}
+
+@test "only a user's own launch skips a documentation-only diff; a finder the skill launched never does" {
+    local agent
+    agent="$(_flat "$RANGER_AGENT")"
+    grep -qF -- '- **Documentation-only diff**: in a launch that came straight from a user, when every changed line is documentation-only prose' <<<"$agent" || return 1
+    grep -qF 'A finder launched by the skill never skips, whether or not its launch has an `Angle:` line: the skill has already made this call, so it reviews its files and returns its ledger and the sentinel' <<<"$agent"
+}
+
+@test "the changed-file list is checked against the PR's changed-file count" {
+    local s
+    s="$(_flat <(_launch_section))"
+    grep -qF 'gh pr view <n> --repo <host>/<o>/<r> --json files,changedFiles' <<<"$s" || return 1
+    grep -qF 'When `changedFiles` is larger than the number of files in that list, take the list from `gh api --hostname <host> --paginate repos/<o>/<r>/pulls/<n>/files` instead; if the two still differ, the review is unfinished, with the count of missing files named under `Not reviewed:` as open coverage' <<<"$s"
 }
 
 @test "requirements coverage launches alone when no finder does" {
@@ -837,9 +862,21 @@ _cut_hits() {
         'or its Merge Readiness is `INCOMPLETE` or `DELTA ONLY`, the review does not stand for the whole change' \
         '(the Merge Readiness word when there is no entry)' \
         'the value is still the unfinished one and its text starts with their count, `review_result: unfinished — N issues found; <the two lists>`' \
-        'an unfinished review never hides them'; do
+        'the issues are reported as blockers like any others: an unfinished review never hides them'; do
         grep -qF -- "$p" <<<"$(_flat "$CYRUS_SKILL")" || { echo "missing in implementer skill: $p"; return 1; }
     done
+    for p in '2. If the reviewer passes (no blocking issue, and the review is not unfinished by item 4)' \
+        '(its `review_result` names an issue count, or its blockers list is not empty)' \
+        'or its Merge Readiness is `INCOMPLETE` or `DELTA ONLY`): the ticket is **held as unfinished**, whether or not item 3 holds it too' \
+        "invoke the reviewer skill the pipeline's result names (the one after the arrow when the auditor routed; the one item 1 gives when none is named)" \
+        'A finished ticket for which no `review_result` reached the swarm is held as an unfinished review, with the reason `no review result` and the class `review`'; do
+        grep -qF -- "$p" <<<"$(_flat "$SWARM_SKILL")" || { echo "missing in swarm skill: $p"; return 1; }
+    done
+    for p in 'The report lists, for each finished ticket, its `review_result` copied word for word from that ticket'"'"'s entry in `results`' \
+        '`results` (one entry per ticket that finished with a PR'; do
+        grep -qF -- "$p" <<<"$(_flat "$TEAM_LEAD_SKILL")" || { echo "missing in team-lead skill: $p"; return 1; }
+    done
+    grep -qF -- '- Scout reviews: {N} clean, {N} with issues, {N} unfinished' "$RETRO_SKILL" || return 1
     ! grep -qF 'not a count of issues' "$CYRUS_SKILL" || return 1
     for p in 'This item applies first, whenever a blocking issue stands' \
         'the issues are shown and `fix N` is offered' \
