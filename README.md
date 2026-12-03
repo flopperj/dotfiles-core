@@ -250,7 +250,7 @@ The submodule SHA pin is intentional — your overlay records exactly which vers
 | `/mermaid-diagrams` | Convert Mermaid syntax to PNG via mmdc |
 | `/metrics-emit` | Library skill — structured metrics event schema for pipeline skills |
 | `/obligations` | Cross-session reminders: create, view, cancel, and evaluate |
-| `/optimus-planner` | Detailed execution plan before implementation begins |
+| `/optimus-planner` | Detailed execution plan before implementation begins: sweeps for consumers, sibling paths, breaking inputs and fail-open defaults, a case table, and a fresh-context plan check before the gate |
 | `/overlay-init` | Scaffold a new overlay or extend an existing one (add skill / fragment / context section) |
 | `/performance-review` | Draft an evidence-backed self-review from Jira, GitHub, and tooling contributions into the company template |
 | `/pr-create-from-commits` | Create a PR from recent commits, with the title and body written and checked to the repo's template and conventions (contributor docs, commitlint and CI title checks, recent merged PRs); Merge order section for repo-split PRs; evidence by change type and a hygiene check before the PR is created |
@@ -273,7 +273,7 @@ The submodule SHA pin is intentional — your overlay records exactly which vers
 | Agent | Role |
 |---|---|
 | **Aristotle** | First-principles deconstructor — strips assumptions before planning begins |
-| **Optimus** | Planner — produces detailed, step-sequenced execution plans |
+| **Optimus** | Planner — produces step-sequenced execution plans with a case table and evidence levels on its claims |
 | **Cyrus** | TDD engineer — implements with strict Red-Green-Refactor discipline |
 | **Ranger** | Staff-level reviewer — one angle in depth per launch, Opus-tier, approval-gated |
 | **Scout** | PR reviewer — parallel analysis, confidence scoring, Sonnet-tier |
@@ -347,7 +347,7 @@ text are generic, and owner metadata arrives only via `EXPORT_ARGS`.
 
 PRs welcome. Contributions must stay universal — no company- or workspace-specific identifiers. Enforcement is layered: a pre-commit hook gives a fast working-tree warning, and a pre-push gate scans every outgoing commit (trees, author/committer identity, messages). The token data behind these checks is intentionally not part of this repo; on machines without it the checks skip cleanly, and CI shows the company-token scan as a skipped step.
 
-Run `make test` before opening a PR. All 436 tests must pass.
+Run `make test` before opening a PR. All 1269 tests must pass.
 
 ## License
 

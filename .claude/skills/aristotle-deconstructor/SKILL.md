@@ -121,7 +121,7 @@ Pass:
 
 **Strip before passing:**
 - Optimus's internal reasoning or alternative approaches it considered
-- Any code snippets Optimus may have included (Cyrus writes all code)
+- Method bodies and test bodies Optimus may have included (Cyrus writes all code). A step's exact after-state is plan content and passes through whole
 
 ---
 
@@ -219,15 +219,17 @@ your job is to make it executable."
 
 Wait for the full execution plan.
 
+**Plan check.** Before Step 4, run the plan check that `/optimus-planner` Step 1b defines, on this plan: same skip rule, same launch, same single revision, same fallback, same `## Plan Check` record. Read that step in the skill's file and follow it here; do not invoke the skill, which would start a second planning run. This skill restates none of it.
+
 **Questions-only reply.** Optimus may return clarifying questions instead of a plan (no plan sections, no sentinel). Like a Phase 0 stop, this is a legal outcome, not a truncated or failed run. In gated mode, relay the questions verbatim, collect the user's answers, and launch Optimus again with the same handoff plus the answers. In autonomous mode, do not guess and do not launch Cyrus; surface the questions to the caller (in swarm mode, record the ticket as blocked with the questions as the reason).
 
 **Validate output before presenting:** If Optimus's response contains code
-implementations (beyond illustrative pseudocode in plan steps), note this
+implementations (method or test bodies; a step's exact after-state is not one), note this
 to the user as a boundary violation.
 
 ## Step 4: Present plan and gate
 
-Show the user Optimus's complete plan.
+Show the user Optimus's complete plan. Above the menu show the Plan Critique verdict and the plan-check result line, and hold the hand-off exactly as `/optimus-planner` Step 2 § What holds the hand-off says, in both modes.
 
 **In gated mode:** Ask:
 
@@ -245,7 +247,7 @@ to the user next to the `ip` option and suggest `i` instead.
 
 Wait for user input.
 
-**In autonomous mode:** Log the plan summary and auto-proceed to Step 5
+**In autonomous mode:** Log the plan summary and, unless that rule holds the hand-off, auto-proceed to Step 5
 (Cyrus). Use sequential execution (`i`) unless Section 12 explicitly
 provides a wave table with parallelizable steps, in which case use
 parallel (`ip`).
@@ -294,7 +296,7 @@ waves, and aggregate final results.
   analysis concludes no code changes are needed, or ends in a Phase 0
   stop, do not launch Optimus: return an advisory outcome to the caller
   (`outcome: advisory`, one-line `verdict`, the analysis as the body). The
-  callers treat advisory as a success distinct from blocked.
+  callers treat advisory as a success distinct from blocked. A plan held under Step 4 is not auto-approved either.
 - **Aristotle-only is valid.** Strategic questions may not need code.
 - **Optimus can be skipped.** If Aristotle identifies a trivial, fully-specified
   change (single function rename, one-line config), offer to skip straight

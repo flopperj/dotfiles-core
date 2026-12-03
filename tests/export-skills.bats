@@ -928,3 +928,12 @@ _prefix_file() {
     grep -q '^\*\*Requires (install alongside):\*\* `to-prd`$' "$TARGET/skills/grill-me/SKILL.md"
     grep -q 'Everything up to the' "$TARGET/skills/grill-me/SKILL.md"
 }
+
+@test "render: Section 3a, the plan check and the hold rule export; the core-only fallback line does not" {
+    _render_target
+    grep -q '^### 3a\. Cases & Evidence' "$TARGET/skills/optimus-planner/agent.md" || return 1
+    grep -q '^### Step 1b: Plan check' "$TARGET/skills/optimus-planner/SKILL.md" || return 1
+    grep -q '^\*\*What holds the hand-off\.\*\*' "$TARGET/skills/optimus-planner/SKILL.md" || return 1
+    ! grep -q 'Planner ran in this context' "$TARGET/skills/optimus-planner/SKILL.md" || return 1
+    grep -q 'Step 1b defines' "$TARGET/skills/aristotle-deconstructor/SKILL.md"
+}

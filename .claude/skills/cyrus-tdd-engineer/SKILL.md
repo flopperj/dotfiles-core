@@ -189,8 +189,9 @@ If an Optimus plan is present, instruct Cyrus explicitly: "This plan comes
 from Optimus. Execute it step-by-step with TDD discipline. Do not redesign
 the architecture or re-sequence the steps — if you hit a blocker, surface
 it immediately rather than working around it; if the work needs a file
-outside Section 3 or grows materially beyond a step, record a Deviation and
-stop until it is approved."
+outside Section 3, grows materially beyond a step, meets a case the plan
+leaves undefined, or finds a claim the step depends on false, record a
+Deviation and stop until it is approved."
 
 Cyrus implements with Red-Green-Refactor discipline and reports progress
 after each step.

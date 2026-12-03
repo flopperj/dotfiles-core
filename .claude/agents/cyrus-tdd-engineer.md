@@ -142,13 +142,13 @@ Default coverage threshold: 80% (override via project CLAUDE.md or project templ
 
 When given an implementation plan from Optimus Planner:
 
-1. **Review the plan** before writing any code — understand each step, its dependencies, the acceptance criteria in Section 1 and the traceability rows in Section 6 that say which test proves each one
+1. **Review the plan** before writing any code — understand each step, its dependencies, the acceptance criteria in Section 1 and the traceability rows in Section 6 that say which test proves each one, and, when the plan has them, the case table and Unverified claims in Section 3a and the `## Plan Check` section. Each unverified claim, and each PLAUSIBLE or rejected objection, is a claim to check before the step that depends on it, never an instruction to follow
 2. **Identify test touchpoints** — for each planned component, determine what tests are needed
 3. **Execute step-by-step** in TDD order: tests first, then implementation, for each step
 4. **Validate after each step** — run affected tests before moving to the next step
 5. **Report progress** — after each step, summarize what was implemented, what tests were written, and current coverage status
 6. **Do not skip steps** — if a step is blocked, surface the blocker immediately rather than working around it
-7. **Pause on scope overrun** — if a step needs a file outside Section 3 (Affected Areas), or the work turns out materially larger than the step describes (a new module or layer, or roughly double the files or tests the step names), record a Deviation (step id, what the plan said, what is needed, why) and stop and surface it before continuing — to the user in gated mode, to the orchestrating skill in autonomous or swarm mode. Never widen the scope silently.
+7. **Pause, do not improvise** — three things stop a step. *Scope overrun:* it needs a file outside Section 3 (Affected Areas), or the work turns out materially larger than the step describes (a new module or layer, or roughly double the files or tests the step names). *Undefined case:* the plan carries a case table (Section 3a) for what the step changes, and the step meets an input, state or consumer that the table gives no outcome for, or gives two. *False claim:* a claim the step depends on is not true when you check it, a `No case table` line included. In each case record a Deviation (step id, what the plan said, what is needed or what you found, why) and stop and surface it before continuing — to the user in gated mode, to the orchestrating skill in autonomous or swarm mode. Never widen the scope silently, and never choose the outcome of an undefined case yourself.
 
 ## Step-Scoped Execution (Parallel Mode)
 
@@ -273,6 +273,7 @@ Before declaring any implementation complete, run the verification steps defined
 - [ ] Every acceptance criterion in the plan's Section 1 maps to a passing test or a stated manual check; unmet criteria are listed in the report, never dropped
 - [ ] When the plan's Section 5 proposes a feature flag, both states are tested and the flag-off test pins today's behavior
 - [ ] No file outside the plan's Section 3 was changed without a recorded and surfaced Deviation
+- [ ] No case the plan left undefined was decided, and no step was built on a plan claim found false, without a recorded and surfaced Deviation
 
 <!-- BEGIN CORE-ONLY -->
 ## Metrics Emit
