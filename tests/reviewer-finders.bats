@@ -31,6 +31,8 @@ setup() {
     RANGER_SEED="$DOTFILES_DIR/.claude/agent-memory-seeds/ranger-reviewer/MEMORY.md"
     SCOUT_SEED="$DOTFILES_DIR/.claude/agent-memory-seeds/scout-reviewer/MEMORY.md"
     TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
+    WAVES="$DOTFILES_DIR/.claude/workflows/team-lead-waves.js"
+    TEAM_LEAD_SKILL="$DOTFILES_DIR/.claude/skills/team-lead/SKILL.md"
     ANGLES="correctness breaking-inputs parity fail-open impact tests conventions"
 }
 
@@ -257,6 +259,7 @@ _cut_hits() {
         'waves of at most 16' 'asks before launching'; do
         grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
     done
+    grep -qF '| Trivial | at most 10 changed lines, 1–2 files, no security-sensitive path | one Ranger with no `Angle:` line (single-pass) |' <<<"$s"
 }
 
 @test "the fallback when no agents can be launched is stated, never silent" {
@@ -294,7 +297,9 @@ _cut_hits() {
         grep -qF -- "$p" "$RANGER_SKILL" || { echo "missing: $p"; return 1; }
     done
     grep -qF 'READY / NEEDS CHANGES / BLOCKED / DELTA ONLY' "$RANGER_AGENT" || return 1
-    grep -qF 'A delta review never reports READY' "$RANGER_AGENT"
+    grep -qF 'A delta review never reports READY' "$RANGER_AGENT" || return 1
+    grep -qF 'A delta review is never READY, never the basis for the `a` (approve) option, and never the review that lets a draft be marked ready' <<<"$(_flat <(_step1_section))" || return 1
+    grep -qF 'with no Blocker or Important finding it is `INCOMPLETE`' <<<"$(_flat "$RANGER_AGENT")"
 }
 
 @test "the auditor runs the reviewer skill in its own context and asks for a full pass at the ready gate" {
@@ -312,7 +317,10 @@ _cut_hits() {
     menu="$(grep -nF 'Review complete. What next?' <<<"$s" | head -n 1 | cut -d: -f1)"
     [ -n "$cov" ] && [ -n "$example" ] && [ -n "$menu" ] || return 1
     [ "$cov" -lt "$example" ] && [ "$example" -lt "$menu" ] || return 1
-    grep -qF 'Lead with the coverage line, so the user sees how much of the diff was read before reading the verdict' <<<"$s"
+    grep -qF 'Lead with the coverage line, so the user sees how much of the diff was read before reading the verdict' <<<"$s" || return 1
+    s="$(_flat <(printf '%s\n' "$s"))"
+    grep -qF 'On the Set-aside only shape no angle ran over a file, so the line says `angles: none (no changed source file)` in place of a count' <<<"$s" || return 1
+    grep -qF 'through the `conventions — hand-edit check` entry standing under' <<<"$s"
 }
 
 @test "an angle that did not run is listed, blocks READY and is offered for relaunch" {
@@ -519,6 +527,7 @@ _cut_hits() {
     r5="$(_ln '| READY |' "$s")"
     [ -n "$r1" ] && [ -n "$r2" ] && [ -n "$r3" ] && [ -n "$r4" ] && [ -n "$r5" ] || return 1
     [ "$r1" -lt "$r2" ] && [ "$r2" -lt "$r3" ] && [ "$r3" -lt "$r4" ] && [ "$r4" -lt "$r5" ] || return 1
+    grep -qF 'The first row that applies sets Merge Readiness' <<<"$(_flat <(printf '%s\n' "$s"))" || return 1
     grep -qF 'READY / NEEDS CHANGES / BLOCKED / DELTA ONLY / INCOMPLETE' "$RANGER_AGENT"
 }
 
@@ -568,7 +577,9 @@ _cut_hits() {
         'A line with reasons under both is `review`, never `person`' \
         'does not move the verdict row' 'is not sent to the skeptic' \
         'A reason only a person can clear does not stop READY by itself' \
-        'It is not a Blocker in the table above' 'is never posted' 'never hands it to the implementer'; do
+        'It is not a Blocker in the table above' 'is never posted' 'never hands it to the implementer' \
+        'It is `review` when anything stands under `A review can clear`' \
+        'starts with this line, in every mode, whenever a reason in the table below applies'; do
         grep -qF -- "$p" <<<"$flat" || { echo "missing in step 3: $p"; return 1; }
     done
     line="$(grep '^- \[review-incomplete\] Not a finding\.' <<<"$s" | head -n 1)"
@@ -606,6 +617,11 @@ _cut_hits() {
     a="$(_ln '| Set-aside only |' "$s")"
     b="$(_ln '| Documentation-only |' "$s")"
     [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] || return 1
+    for p in 'When a generated, vendored, lock or snapshot file was set aside, a `conventions` finder whose ledger is not used' \
+        'A set-aside binary or image file asks for no section: with only those set aside, a return without one is complete'; do
+        grep -qF -- "$p" <<<"$flat" || { echo "missing in launch: $p"; return 1; }
+    done
+    ! grep -qF 'When files were set aside' <<<"$flat" || return 1
     grep -qF '`Files: none` means only set-aside files changed' <<<"$(_flat "$RANGER_AGENT")"
 }
 
@@ -620,7 +636,11 @@ _cut_hits() {
     for p in '1 not settled' 'never says `clean`' 'moves no verdict row' 'puts the hold line on the report'; do
         grep -qF -- "$p" <<<"$s3" || { echo "missing in step 3: $p"; return 1; }
     done
-    grep -qF 'is a reason only a person can clear (Step 3 § Hold line)' <<<"$(_flat <(_launch_section))"
+    grep -qF 'is a reason only a person can clear (Step 3 § Hold line)' <<<"$(_flat <(_launch_section))" || return 1
+    for p in 'Two changes in a lock file are `not settled` even beside a manifest change, because a manifest does not explain them: an entry whose source (registry host or URL) differs from the file'"'"'s other entries, unless a manifest or registry configuration file in this PR names that source; and an integrity or checksum value that changed while its version did not' \
+        'only, when a generated, vendored, lock or snapshot file was set aside'; do
+        grep -qF -- "$p" <<<"$agent" || { echo "missing in agent: $p"; return 1; }
+    done
 }
 
 @test "the run's mode is read from what the caller passes, and is autonomous when unclear" {
@@ -648,6 +668,10 @@ _cut_hits() {
         'It carries no Merge Readiness line' \
         '| autonomous | above 24 | nothing launches; sentence + hold line, class `person`; no verdict |'; do
         grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
+    done
+    for p in '| either | at most 24 | launch (waves of 16) |' \
+        '| gated | above 24, user says no | nothing launches; no report, no verdict |'; do
+        grep -qF -- "$p" <<<"$(_launch_section)" || { echo "missing row: $p"; return 1; }
     done
 }
 
@@ -686,8 +710,13 @@ _cut_hits() {
         grep -qF -- "$p" <<<"$(_flat "$AUDITOR_SKILL")" || { echo "missing in auditor: $p"; return 1; }
     done
     grep -qF 'Documentation-only overridden: <path> is not documentation' <<<"$(_flat "$AUDITOR_SKILL")" || return 1
-    scorer='only if every changed line is prose that nothing executes, loads or parses (a guide, a changelog, a licence, a comment in a code file that no tool reads). Never for a diff that touches an instruction or prompt file (agent, skill, rule, command or prompt definitions; files under .claude/, .cursor/, agents/, skills/, commands/, rules/ or prompts/; CLAUDE.md, AGENTS.md, SKILL.md, llms.txt), a Markdown or text file that a script, test or tool reads, a comment inside either, a comment a tool reads (a lint or type-check suppression, a build tag, a shebang, a doctest, a directive), a generated, vendored, lock, snapshot, binary or image file, or text addressed to a reviewer or an AI. Decide from the changed lines, not from file names. When unclear, do not emit it.'
+    scorer='only if every changed line is prose that nothing executes, loads or parses (a guide, a changelog, a licence, a comment in a code file that no tool reads). Never for a diff that touches an instruction or prompt file (agent, skill, rule, command or prompt definitions; files under .claude/, .cursor/, agents/, skills/, commands/, rules/ or prompts/; .github/ instruction and prompt files; CLAUDE.md, AGENTS.md, SKILL.md, llms.txt), a Markdown or text file that a script, test or tool reads, a comment inside either, a comment a tool reads (a lint or type-check suppression, a build tag, a shebang, a doctest, a directive), a deleted or commented-out code line, a generated, vendored, lock, snapshot, binary or image file, or text addressed to a reviewer or an AI. Decide from the changed lines, not from file names. When unclear, do not emit it.'
     grep -qF -- "$scorer" "$WORKFLOW" || { echo "scorer prompt line differs"; return 1; }
+    for p in 'Neither is a code line the diff deletes or comments out: removing or disabling code changes behaviour' \
+        '**A comment a tool reads**: a lint or type-check suppression, a build tag, a shebang, a doctest, a directive. It changes what a tool does, so it is code, in any file.' \
+        '**Files a program parses**: a Markdown or text file that a script, a test, a build or a generator reads for more than display'; do
+        grep -qF -- "$p" <<<"$(_flat "$HEURISTICS")" || { echo "missing in heuristics: $p"; return 1; }
+    done
     grep -qF 'is not): skip the review and report' <<<"$(_flat "$SCOUT_AGENT")"
 }
 
@@ -703,7 +732,10 @@ _cut_hits() {
         'It is an **image** only when its name and its content both say so' \
         'one whose type cannot be told or whose content cannot be read there) has the kind `binary`' \
         'A binary file this PR deletes also has the kind `binary` and gives no hold reason' \
-        'When unclear, the file is a source file'; do
+        'When unclear, the file is a source file' \
+        '`.avif`) and an `image/` content type read at the head sha' \
+        'only on evidence the repository held before this PR, read at the base sha: a generated-file header in the file'"'"'s base version' \
+        'An SVG is text, so it is a source file'; do
         grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
     done
     grep -qF "apply the skill's Step 2.1 § Recognising a set-aside file yourself" <<<"$(_flat "$RANGER_AGENT")"
@@ -776,7 +808,8 @@ _cut_hits() {
     row="$(grep -F '| carries the harness turn-limit note |' <<<"$s")"
     [ -n "$row" ] && [ "${row%| not used |}" != "$row" ] || return 1
     row="$(grep -F '| anything else:' <<<"$s")"
-    [ -n "$row" ] && [ "${row%| not used |}" != "$row" ]
+    [ -n "$row" ] && [ "${row%| not used |}" != "$row" ] || return 1
+    grep -qF 'Do not resume or relaunch it: the only automatic relaunch is the gap pass, when it runs' <<<"$row"
 }
 
 @test "the reviewer seed asks for evidence levels, and Scout's still asks for confidence" {
@@ -800,6 +833,28 @@ _cut_hits() {
         'is class `review`, and `accept N` is never offered for it'; do
         grep -qF -- "$p" <<<"$(_flat "$SWARM_SKILL")" || { echo "missing in swarm skill: $p"; return 1; }
     done
+    for p in 'A review that is unfinished by the next sentence has not passed, whatever else it says, and it does not change `status`' \
+        'or its Merge Readiness is `INCOMPLETE` or `DELTA ONLY`, the review does not stand for the whole change' \
+        '(the Merge Readiness word when there is no entry)' \
+        'the value is still the unfinished one and its text starts with their count, `review_result: unfinished — N issues found; <the two lists>`' \
+        'an unfinished review never hides them'; do
+        grep -qF -- "$p" <<<"$(_flat "$CYRUS_SKILL")" || { echo "missing in implementer skill: $p"; return 1; }
+    done
+    ! grep -qF 'not a count of issues' "$CYRUS_SKILL" || return 1
+    for p in 'This item applies first, whenever a blocking issue stands' \
+        'the issues are shown and `fix N` is offered' \
+        'these options are added to `fix N`, not put in its place, and `accept N` is not offered while a blocking issue stands' \
+        '`recheck N` runs the review again in this session, not inside the pipeline: invoke the reviewer skill the pipeline'"'"'s result names' \
+        'the new result is classified by items 2 to 4 like the first' \
+        'After `fix N` the pipeline'"'"'s reviewer runs again on the fixed branch, and that result is classified by items 2 to 4 in the same way' \
+        'approved tickets (item 2: the reviewer passed with no blocking issue and the review is not unfinished)' \
+        'For held tickets (item 3, blocking issues; item 4, an unfinished review; or both)' \
+        'is logged by its first word, `unfinished`' \
+        'An attempt whose review is `INCOMPLETE` or `DELTA ONLY`, or carries'; do
+        grep -qF -- "$p" <<<"$(_flat "$SWARM_SKILL")" || { echo "missing in swarm skill: $p"; return 1; }
+    done
+    grep -qF "with the implementer's review_result value copied word for word" "$WAVES" || return 1
+    grep -qF 'with the `review_result` value copied word for word' <<<"$(_flat "$TEAM_LEAD_SKILL")" || return 1
     ! grep -qF 'offer `review N`' "$SWARM_SKILL" || return 1
     grep -qF "the pipeline's \`review_result\` word as reported, unchanged" <<<"$(_flat "$SWARM_SKILL")" || return 1
     grep -qF -- '- Ranger reviews: {N} clean, {N} with issues, {N} unfinished' "$RETRO_SKILL"
@@ -811,6 +866,7 @@ _cut_hits() {
     p='no step of this skill waits for a user: show no menu, ask for no approval, post nothing, and return the findings to the caller, with a Findings Critique verdict of RETHINK reported as it stands'
     grep -qF -- "$p" <<<"$(_flat "$SCOUT_SKILL")" || return 1
     [ "$(grep -c 'In autonomous mode (the caller passed' "$SCOUT_SKILL")" -eq 1 ] || return 1
+    grep -qF 'In autonomous mode (the caller passed `autonomous` or `swarm_mode: true`, or this skill is running inside a sub-agent) no step of this skill waits for a user' <<<"$(_flat "$SCOUT_SKILL")" || return 1
     a="$(_line_of '### Step 1: Identify the PR' "$SCOUT_SKILL")"
     b="$(_line_of 'no step of this skill waits for a user' "$SCOUT_SKILL")"
     c="$(_line_of '### Step 1b: Discover ticket context' "$SCOUT_SKILL")"

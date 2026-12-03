@@ -147,7 +147,7 @@ lowering the score of a defect the change introduces.
 
 ## Documentation-only changes
 
-A diff is **documentation-only** when every changed line is prose that nothing executes, loads or parses: a guide, a changelog, a licence, a comment in a code file that no tool reads. Such a diff gets no code review, and whoever makes the call reports "Documentation-only change — no code review needed". A generated, vendored, lock, snapshot, binary or image file is not prose: a diff that changes one beside the documentation is not documentation-only, and is reviewed.
+A diff is **documentation-only** when every changed line is prose that nothing executes, loads or parses: a guide, a changelog, a licence, a comment in a code file that no tool reads. Such a diff gets no code review, and whoever makes the call reports "Documentation-only change — no code review needed". A generated, vendored, lock, snapshot, binary or image file is not prose: a diff that changes one beside the documentation is not documentation-only, and is reviewed. Neither is a code line the diff deletes or comments out: removing or disabling code changes behaviour.
 
 A Markdown or text file is a **source file**, reviewed like code whatever its extension, when an agent or a tool reads it as input:
 

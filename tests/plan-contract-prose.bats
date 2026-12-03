@@ -274,6 +274,15 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
     printf '%s\n' "$s" | grep -qF 'Never skip it silently' || return 1
     printf '%s\n' "$s" | grep -qF 'Write the `## Plan Check` section' || return 1
     printf '%s\n' "$s" | grep -qF 'a plan carries one such section' || return 1
+    printf '%s\n' "$s" | grep -qF 'the first row that applies sets the result' || return 1
+    local l1 l2 l3 l4
+    l1="$(printf '%s\n' "$s" | grep -nF '| lacks the sentinel, or lacks a line for one of the six probes |' | head -n 1 | cut -d: -f1)"
+    l2="$(printf '%s\n' "$s" | grep -nF '| has a CONFIRMED objection |' | head -n 1 | cut -d: -f1)"
+    l3="$(printf '%s\n' "$s" | grep -nF '| has only PLAUSIBLE objections |' | head -n 1 | cut -d: -f1)"
+    l4="$(printf '%s\n' "$s" | grep -nF '| has six `nothing found` lines |' | head -n 1 | cut -d: -f1)"
+    [ -n "$l1" ] && [ -n "$l2" ] && [ -n "$l3" ] && [ -n "$l4" ] || return 1
+    [ "$l1" -lt "$l2" ] && [ "$l2" -lt "$l3" ] && [ "$l3" -lt "$l4" ] || return 1
+    _flat <(printf '%s\n' "$s") | grep -qF 'start the result line shown at the gate (Step 2) with `Plan check ran in this context: no fresh reader`; in the `## Plan Check` section write that note on its own line below `Result:`, never inside the value' || return 1
     _flat "$OPT_SKILL" | grep -qF 'the last `## Plan Check` heading that is outside a code fence'
 }
 
@@ -287,7 +296,14 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
     _flat "$OPT_SKILL" | grep -qF 'does not stop an autonomous run' || return 1
     _flat "$OPT_SKILL" | grep -qF 'A resumed plan passes through this rule like a new one' || return 1
     ! grep -q 'Pause and surface the verdict to the user' "$OPT_SKILL" || return 1
-    [ "$(_flat "$OPT_SKILL" | grep -o 'auto-approves unless Step 2 holds it' | wc -l | tr -d ' ')" -eq 2 ]
+    [ "$(_flat "$OPT_SKILL" | grep -o 'auto-approves unless Step 2 holds it' | wc -l | tr -d ' ')" -eq 2 ] || return 1
+    local p
+    for p in 'and so is any `Result:` value that does not start with one of the five that release the hand-off (`clean`, `unverified`, `revised`, `not run (short-form plan)`, `not run (partly executed plan)`)' \
+        'a known passing value releases it, never the absence of a known failing one' \
+        'and so is one whose `Result:` value does not start with one of the seven in the form above' \
+        'A note about how the check ran is never part of that value'; do
+        _flat "$OPT_SKILL" | grep -qF -- "$p" || { echo "missing: $p"; return 1; }
+    done
 }
 
 @test "optimus skill: a requested revision is checked again, a resumed plan shows its recorded result, and Section 3 needs its 3a" {
@@ -326,6 +342,7 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
     _flat "$CYR_AGENT" | grep -q 'never choose the outcome of an undefined case yourself' || return 1
     [ "$(grep -c 'record a Deviation (step id' "$CYR_AGENT")" -eq 1 ] || return 1
     grep -q '^- \[ \] No case the plan left undefined was decided' "$CYR_AGENT" || return 1
+    grep -qF -- '- [ ] No case the plan left undefined was decided, and no step was built on a plan claim found false, without a recorded and surfaced Deviation' "$CYR_AGENT" || return 1
     _flat "$CYR_SKILL" | grep -q 'meets a case the plan leaves undefined, or finds a claim the step depends on false, record a Deviation and stop'
 }
 
@@ -342,14 +359,16 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
     new="$(printf '%s\n' "$sec" | grep -E '^- \*\*(Plan check|Planner sweeps)\*\*')"
     [ -n "$new" ] || return 1
     ! printf '%s\n' "$new" | grep -qE 'claude-[a-z]+-[0-9]' || return 1
-    _flat "$OPT_AGENT" | grep -q 'a truncated run reaches nobody'
+    _flat "$OPT_AGENT" | grep -q 'a truncated run reaches nobody' || return 1
+    _flat "$TIERS" | grep -qF 'a resumed plan whose recorded result the skill reads as other than `not finished`' || return 1
+    ! grep -qF 'already records a result' "$TIERS"
 }
 
 @test "planner evidence stays read-only" {
     _flat "$OPT_AGENT" | grep -q 'Never run a command that writes inside the checkout'
 }
 
-@test "no company tokens in the plan-contract files" {
+@test "the plan-contract files do not contain the words JQL or Atlassian" {
     local f tok
     for f in "$OPT_AGENT" "$OPT_SKILL" "$CYR_AGENT" "$CYR_SKILL"; do
         for tok in 'JQL' 'Atlassian'; do
@@ -373,7 +392,18 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
         'A recorded result is never relabelled: a started plan that records `open` or `not finished` is not checked again, keeps that result and is held like any other'; do
         _flat "$OPT_SKILL" | grep -qF -- "$p" || { echo "missing: $p"; return 1; }
     done
-    ! _flat "$OPT_SKILL" | grep -qF 'read the plan file and hand off to Cyrus starting from the first'
+    ! _flat "$OPT_SKILL" | grep -qF 'read the plan file and hand off to Cyrus starting from the first' || return 1
+    for p in '3b. Step 1b — plan check; an `open` or `not finished` result blocks the ticket instead of launching Cyrus' \
+        'a full-form plan with none, or with `not finished`, is checked now unless the implementer has already started it' \
+        'The recorded result is read by the record rule below first, so a missing or unrecognised value counts as `not finished` here'; do
+        _flat "$OPT_SKILL" | grep -qF -- "$p" || { echo "missing: $p"; return 1; }
+    done
+    local a b c
+    a="$(_line_of '**Skip this step when**' "$OPT_SKILL")"
+    b="$(_line_of 'The recorded result is read by the record rule below first' "$OPT_SKILL")"
+    c="$(_line_of '**Run it on a complete plan.**' "$OPT_SKILL")"
+    [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] || return 1
+    [ "$b" -ge "$a" ] && [ "$b" -lt "$c" ]
 }
 
 @test "the planner's turn cap is 60" {

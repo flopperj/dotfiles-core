@@ -110,14 +110,22 @@ When `swarm_mode: true` is set, Cyrus adjusts its completion behavior:
   - If `ticket_complexity` is absent, default to the code auditor.
   If the reviewer passes with no blocking issues, report success to the
   swarm orchestrator. If it finds issues, report them as blockers.
-  If the report's Blockers section starts with a `[review-incomplete]`
-  entry, the review does not stand for the whole change (`ranger-reviewer`
-  SKILL.md Step 3 § Hold line): report `review_result: unfinished — <the
-  entry's two lists of reasons, word for word>`, not a count of issues, and
-  do not take the entry as something to fix. If the reviewer returns no
-  report at all (an error, a cut-off return), report `review_result:
-  unfinished — no review result`: a review that did not come back has not
-  passed.
+  A review that is unfinished by the next sentence has not passed,
+  whatever else it says, and it does not change `status`, which is what it
+  would be without it (`success` when nothing blocks the implementation):
+  the hold travels in `review_result`. If the report's Blockers section
+  starts with a `[review-incomplete]` entry, or its Merge Readiness is
+  `INCOMPLETE` or `DELTA ONLY`, the review does not stand for the whole
+  change (`ranger-reviewer` SKILL.md Step 3 § Hold line): report
+  `review_result: unfinished — <the entry's two lists of reasons, word for
+  word>` (the Merge Readiness word when there is no entry), and do not take
+  the entry as something to fix. When blocking issues stand beside the
+  entry, the value is still the unfinished one and its text starts with
+  their count, `review_result: unfinished — N issues found; <the two
+  lists>`, and the issues are reported as blockers like any others: an
+  unfinished review never hides them. If the reviewer returns no report at
+  all (an error, a cut-off return), report `review_result: unfinished — no
+  review result`: a review that did not come back has not passed.
 
 <!-- BEGIN CORE-ONLY -->
 **Reviewer dedup:** In swarm mode, Cyrus auto-launches the reviewer per

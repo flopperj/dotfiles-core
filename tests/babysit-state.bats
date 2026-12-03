@@ -356,7 +356,6 @@ teardown() {
     ' "$SCHEMA_JSON"
     [ "$status" -eq 0 ]
 
-    # last_review carries its five sub-fields.
     run jq -e '
         .prs | to_entries[0].value.last_review
         | has("sha") and has("ci") and has("reviewDecision") and has("blockers") and has("complete")

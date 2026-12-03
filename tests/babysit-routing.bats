@@ -126,7 +126,16 @@ teardown() {
     grep -qF 'stands for the whole change' "$schema" || return 1
     jq -er '.["$schema_notes"].per_pr_record.last_review.incomplete' "$schema" | grep -qF "A review can clear: nothing" || return 1
     jq -er '.["$schema_notes"].per_pr_record.last_review.sha' "$schema" | grep -qF 'decided by the Step 5 table' || return 1
-    ! jq -er '.["$schema_notes"].per_pr_record.last_review.sha' "$schema" | grep -qF 'Re-review only when'
+    ! jq -er '.["$schema_notes"].per_pr_record.last_review.sha' "$schema" | grep -qF 'Re-review only when' || return 1
+    for p in 'and its Merge Readiness is not `INCOMPLETE` or `DELTA ONLY`, whatever the Blockers section holds' \
+        'With one of those two verdicts and no hold entry, set `complete = false` and store the verdict word as `last_review.incomplete`' \
+        'a verdict of `INCOMPLETE` or `DELTA ONLY`, or no report → false' \
+        'Set `last_review.complete = true` only when the reviewer returned its report' \
+        'review_valid_for_head, review_complete, human_changes_requested' \
+        '`review_complete` is `last_review.complete` for the current head SHA. Pass `true` only when it is stored as `true`; the gate holds on anything else, an absent field included'; do
+        grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
+    done
+    jq -er '.["$schema_notes"].per_pr_record.last_review.complete' "$schema" | grep -qF 'its verdict is not INCOMPLETE or DELTA ONLY'
 }
 
 @test "the Actor runs the review in its own context" {
@@ -154,5 +163,12 @@ teardown() {
         'Review run only when the Step 5 table says so'; do
         grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
     done
-    ! grep -qF 'Review this tick iff **both**' <<<"$flat"
+    ! grep -qF 'Review this tick iff **both**' <<<"$flat" || return 1
+    for p in '| none, or `transition_kind` is `newly_discovered` | yes |' \
+        '| its `sha` differs from `head_sha` (a `new_commit`, or the user asked for this SHA to be reviewed again: § A held review) | yes |' \
+        'own PR, or an `authored_by_me` that is anything but the JSON boolean `false`, `null` or absent' \
+        'a value that is not one is read in the direction that holds, so the string `"true"` is not true for a review fact or for the blast radius, and is not false for `auto-approve?`, which then skips the approval'; do
+        grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
+    done
+    ! grep -qF 'the gate reads the string `"true"` as not true' <<<"$flat"
 }

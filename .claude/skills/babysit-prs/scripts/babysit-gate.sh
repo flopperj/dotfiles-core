@@ -633,14 +633,14 @@ cmd_auto_approve() {
     local pr="$FLAG_pr" flags="$FLAG_flags"
     local approve_on authored
     approve_on="$(_pr_field "$flags" '.approve' "false")"
-    authored="$(_pr_field "$pr" '.authored_by_me' "false")"
+    authored="$(_pr_is_false "$pr" '.authored_by_me')"
 
     if [ "$approve_on" != "true" ]; then
         printf 'SKIP:approve-capability-off\n'
         return 0
     fi
-    # Own PR: self-approval is impossible on GitHub, so auto-approve is a no-op.
-    if [ "$authored" = "true" ]; then
+    # Own PR: self-approval is impossible on GitHub, so auto-approve is a no-op. A hold-direction read: only JSON false, null or an absent field goes on.
+    if [ "$authored" != "false" ]; then
         printf 'SKIP:own-pr-self-approval-blocked\n'
         return 0
     fi

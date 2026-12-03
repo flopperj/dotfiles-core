@@ -990,6 +990,26 @@ _decide() {
     echo "$output" | grep -qi 'own\|self\|author' || { echo "Expected own/self reason; got: $output"; return 1; }
 }
 
+@test "auto-approve?: an authorship fact other than false, null or absent skips the approval" {
+    local pr v
+    for v in '"false"' '"true"' '1'; do
+        pr="$(_pr_clean_foreign | jq --argjson v "$v" '.head_sha = "sha-1" | .authored_by_me = $v')"
+        run "$GATE" auto-approve? --pr "$pr" --flags "$(_flags_all)" --approved-sha "" --head-sha "sha-1"
+        [ "$status" -eq 0 ]
+        [ "$output" = "SKIP:own-pr-self-approval-blocked" ] || { echo "authored_by_me=$v gave: $output"; return 1; }
+    done
+    for v in 'false' 'null'; do
+        pr="$(_pr_clean_foreign | jq --argjson v "$v" '.head_sha = "sha-1" | .authored_by_me = $v')"
+        run "$GATE" auto-approve? --pr "$pr" --flags "$(_flags_all)" --approved-sha "" --head-sha "sha-1"
+        [ "$status" -eq 0 ]
+        [ "$output" = "APPROVE" ] || { echo "authored_by_me=$v gave: $output"; return 1; }
+    done
+    pr="$(_pr_clean_foreign | jq '.head_sha = "sha-1" | del(.authored_by_me)')"
+    run "$GATE" auto-approve? --pr "$pr" --flags "$(_flags_all)" --approved-sha "" --head-sha "sha-1"
+    [ "$status" -eq 0 ]
+    [ "$output" = "APPROVE" ]
+}
+
 @test "auto-approve?: SKIP when PR is not clean (has blockers)" {
     local pr
     pr="$(_pr_clean_foreign | jq '.head_sha = "sha-1" | .blockers = 1')"

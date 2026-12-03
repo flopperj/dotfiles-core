@@ -63,8 +63,8 @@
         "ci": "CI conclusion at last review (change-detector for settled re-arm).",
         "reviewDecision": "GitHub reviewDecision at last review (change-detector for settled re-arm).",
         "blockers": "Count of blocking findings from the last valid review.",
-        "complete": "true only when the review at last_review.sha stands for the whole change: the reviewer returned its report and wrote no hold entry. Absent or false holds approve and merge.",
-        "incomplete": "When complete is false: the reviewer's hold entry after its opening sentence, word for word (its reasons under 'A review can clear' and 'Only a person can clear'), or 'no review result' when no report came back. The hold's class is read from this text: person only when it says 'A review can clear: nothing', review otherwise. Absent when complete is true."
+        "complete": "true only when the review at last_review.sha stands for the whole change: the reviewer returned its report, wrote no hold entry, and its verdict is not INCOMPLETE or DELTA ONLY. Absent or false holds approve and merge.",
+        "incomplete": "When complete is false: the reviewer's hold entry after its opening sentence, word for word (its reasons under 'A review can clear' and 'Only a person can clear'), the verdict word when the verdict is INCOMPLETE or DELTA ONLY and no entry was written, or 'no review result' when no report came back. The hold's class is read from this text: person only when it says 'A review can clear: nothing', review otherwise. Absent when complete is true."
       },
       "approved": "true iff the loop has already auto-approved the current head_sha (once-per-SHA dedup). Re-armed on new SHA.",
       "status": "One of: watching | settled | needs-human | merged | closed. merged/closed are terminal; settled is re-armable."
