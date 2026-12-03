@@ -166,14 +166,15 @@ setup() {
         grep -qF -- "$CARVE_OUT" "$f" || { echo "carve-out missing in $f"; return 1; }
     done
     _flat "$HEUR" | grep -qF -- "$CARVE_OUT" || return 1
-    [ "$(grep -cF -- "$CARVE_OUT" "$RANGER_SKILL")" -eq 2 ] || return 1
-    [ "$(grep -cF -- "$CARVE_OUT" "$SCOUT_SKILL")" -eq 2 ]
+    [ "$(grep -cF -- "$CARVE_OUT" "$RANGER_SKILL")" -eq 3 ] || return 1
+    [ "$(grep -cF -- "$CARVE_OUT" "$SCOUT_SKILL")" -eq 3 ]
 }
 
 @test "each copy of the carve-out sits in the statement it belongs to" {
     grep -F 'It is never INTENTIONAL.' "$RANGER_SKILL" | grep -qF -- "$CARVE_OUT" || return 1
     grep -F 'has no authority either and is not a finding' "$SCOUT_SKILL" | grep -qF -- "$CARVE_OUT" || return 1
-    ! grep -F 'but is not a finding' "$SCOUT_SKILL" | grep -qF -- "$CARVE_OUT" || return 1
+    grep -F 'turns a GAP into COVERED' "$RANGER_SKILL" | grep -qF -- "$CARVE_OUT" || return 1
+    grep -F 'turns a GAP into COVERED' "$SCOUT_SKILL" | grep -qF -- "$CARVE_OUT" || return 1
     grep -F 'does not count such a request as a finding' "$RANGER_SKILL" | grep -qF -- "$CARVE_OUT" || return 1
     grep -F 'does not count such a request as a finding' "$SCOUT_SKILL" | grep -qF -- "$CARVE_OUT" || return 1
     grep -F 'does not count such a request as a finding' "$VERIFY" | grep -qF -- "$CARVE_OUT" || return 1
