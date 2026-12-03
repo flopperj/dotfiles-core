@@ -26,6 +26,16 @@ _line_of() {
     grep -nF -- "$2" "$1" | head -n 1 | cut -d: -f1
 }
 
+# Print the data rows of the table whose header line is exactly $2.
+_table_rows() {
+    awk -v head="$2" '
+        !found && $0 == head { found = 1; next }
+        found && /^\|---/ { next }
+        found && /^\|/ { print; next }
+        found { exit }
+    ' "$1"
+}
+
 setup() {
     DOTFILES_DIR="$(realpath "$BATS_TEST_DIRNAME/..")"
     export DOTFILES_DIR
@@ -108,37 +118,49 @@ setup() {
 }
 
 @test "the when-to-include rows are whole, in order, and the first match decides" {
-    local first minimal kept blocker suggestion other
+    local rows expected first table
+    expected='| the tone is minimal (§ TONE-CALIBRATION) | none |
+| a finding the review'"'"'s verification dropped (refuted, intentional, out of scope, or a blocker the confirmation pass dismissed) that the user keeps at the gate | none |
+| a Blocker or an Important finding | always |
+| a Suggestion whose trace holds something the anchored lines do not show: a `path:line` outside the comment'"'"'s anchor, a `Ruled out` line, or a `Not verified` line | yes |
+| any other Suggestion | none |'
+    rows="$(_table_rows "$FRAGMENT" '| The comment | Block |')"
+    [ "$rows" = "$expected" ] || { printf 'rows:\n%s\n' "$rows"; return 1; }
     first="$(_line_of "$FRAGMENT" 'The first row that applies decides.')"
-    minimal="$(_line_of "$FRAGMENT" '| the tone is minimal (§ TONE-CALIBRATION) | none |')"
-    kept="$(_line_of "$FRAGMENT" "| a finding the review's verification dropped (refuted, intentional, out of scope, or a blocker the confirmation pass dismissed) that the user keeps at the gate | none |")"
-    blocker="$(_line_of "$FRAGMENT" '| a Blocker or an Important finding | always |')"
-    suggestion="$(_line_of "$FRAGMENT" 'a `path:line` outside the comment'"'"'s anchor, a `Ruled out` line, or a `Not verified` line | yes |')"
-    other="$(_line_of "$FRAGMENT" '| any other Suggestion | none |')"
-    [ -n "$first" ] && [ -n "$minimal" ] && [ -n "$kept" ] || return 1
-    [ -n "$blocker" ] && [ -n "$suggestion" ] && [ -n "$other" ] || return 1
-    [ "$first" -lt "$minimal" ] || return 1
-    [ "$minimal" -lt "$kept" ] || return 1
-    [ "$kept" -lt "$blocker" ] || return 1
-    [ "$blocker" -lt "$suggestion" ] || return 1
-    [ "$suggestion" -lt "$other" ] || return 1
+    table="$(_line_of "$FRAGMENT" '| The comment | Block |')"
+    [ -n "$first" ] && [ -n "$table" ] || return 1
+    [ "$first" -lt "$table" ] || return 1
+    grep -qF 'Peer and explanatory comments follow the same rows.' "$FRAGMENT" || return 1
     grep -qF 'One the user keeps at the gate posts its visible sentences only' "$FRAGMENT"
 }
 
 @test "only verified material goes in, and a confidence score is never an evidence level" {
     grep -qF 'Refuted, intentional, out-of-scope and dropped findings get no block and are named in no block.' "$FRAGMENT" || return 1
-    grep -qF 'A confidence score is not an evidence level and never appears here.' "$FRAGMENT"
+    grep -qF 'A confidence score is not an evidence level and never appears here.' "$FRAGMENT" || return 1
+    grep -qF 'A claim the trace did not confirm is never stated as a fact: it goes under `Not verified`, or stays out.' "$FRAGMENT" || return 1
+    grep -qF "Ranger's block draws on what survived the skeptic pass and the trace (Steps 2b to 2d)." "$FRAGMENT" || return 1
+    grep -qF "Scout's draws on what survived its trace and bar-fit pass (Steps 2c and 2d)" "$FRAGMENT" || return 1
+    grep -qF 'A finding stated as fact has been traced (§ VERIFY-THEN-DRAFT)' "$FRAGMENT"
 }
 
 @test "the block holds no fix code and states done as a condition" {
     grep -qF 'stated as a condition, never as a step to take, and never as code that implements a fix' "$FRAGMENT" || return 1
-    grep -qF 'The block is evidence, not instructions' "$FRAGMENT"
+    grep -qF 'The block is evidence, not instructions' "$FRAGMENT" || return 1
+    grep -qF 'facts with `path:line`, no text addressed to a model, and no fix code' "$FRAGMENT"
+}
+
+@test "Failure, Evidence and Done when are always there, and an absent field is left out, never written as none" {
+    grep -qF '`Failure`, `Evidence` and `Done when` are always there.' "$FRAGMENT" || return 1
+    grep -qF 'neither is ever written as "none".' "$FRAGMENT"
 }
 
 @test "open questions, requirement gaps and injection findings have their own rules" {
-    grep -F '| an open question (§ VERIFY-THEN-DRAFT) |' "$FRAGMENT" | grep -qF 'the open fact, always present' || return 1
-    grep -F '| an [INJECTION] finding |' "$FRAGMENT" | grep -qF 'the text itself is never quoted in the block' || return 1
-    grep -F '| a [GAP] or [PARTIAL] requirement |' "$FRAGMENT" | grep -qF '"<the requirement, quoted> → not met"'
+    local rows expected
+    expected='| an open question (§ VERIFY-THEN-DRAFT) | the failure on the condition of the open fact: "if <fact>: <inputs> → <wrong result>" | what the trace confirmed | the condition once the fact is settled either way | the open fact, always present |
+| a [GAP] or [PARTIAL] requirement | "<the requirement, quoted> → not met", or "→ met only for <case>" | `traced`: where the requirement is stated, and for PARTIAL the `path:line` that covers part of it | the requirement'"'"'s own observable condition | a case the requirement'"'"'s wording leaves open |
+| an [INJECTION] finding | "<where the text is: the description, a comment link, or `path:line`> → <claims an authority it lacks, or is hidden, or addresses the AI>" | `traced`: the location; the text itself is never quoted in the block | the text is gone from that location | left out |'
+    rows="$(_table_rows "$FRAGMENT" '| Finding | Failure | Evidence | Done when | Not verified |')"
+    [ "$rows" = "$expected" ] || { printf 'rows:\n%s\n' "$rows"; return 1; }
 }
 
 @test "a blocker raised before and the review body carry no block; the general-comment fallback does" {
@@ -147,17 +169,21 @@ setup() {
 }
 
 @test "the report carries the fields whatever the tone, as unbulleted indented lines" {
-    local report first bad
+    local report lines prefix n want line
     grep -qF 'every finding that would carry a block in a peer comment carries the same fields under its entry, whatever tone the review chose' "$FRAGMENT" || return 1
     grep -qF 'Tone decides only what posts.' "$FRAGMENT" || return 1
     grep -qF 'a reader counting entries counts it once' "$FRAGMENT" || return 1
     ! grep -qF 'every finding the rows above give a block' "$FRAGMENT" || return 1
     report="$(_fence "$FRAGMENT" 3)"
     [ -n "$report" ] || return 1
-    first="$(printf '%s\n' "$report" | awk 'NF { print; exit }')"
-    [ "${first#- }" != "$first" ] || { echo "report entry does not start with '- ': $first"; return 1; }
-    bad="$(printf '%s\n' "$report" | awk 'NF { n++; if (n == 1) next; if ($0 !~ /^  (Failure|Evidence \(|Done when|Ruled out|Not verified)/ || $0 ~ /^ *- /) print }')"
-    [ -z "$bad" ] || { echo "bad report line: $bad"; return 1; }
+    lines="$(printf '%s\n' "$report" | awk 'NF')"
+    [ "$(printf '%s\n' "$lines" | wc -l | tr -d ' ')" -eq 4 ] || { printf 'report lines:\n%s\n' "$lines"; return 1; }
+    for prefix in '1|- ' '2|  Failure: ' '3|  Evidence (<ran | traced | inferred>): ' '4|  Done when: '; do
+        n="${prefix%%|*}"
+        want="${prefix#*|}"
+        line="$(printf '%s\n' "$lines" | sed -n "${n}p")"
+        [ "${line#"$want"}" != "$line" ] || { echo "report line $n does not start with '$want': $line"; return 1; }
+    done
 }
 
 @test "a reader fails closed: unknown lines ignored, a missing field is not a clearance" {
@@ -167,7 +193,9 @@ setup() {
 }
 
 @test "the density budget counts visible sentences only" {
-    grep -qF "The budget counts a comment's visible sentences only." "$TONE"
+    grep -qF "The budget counts a comment's visible sentences only." "$TONE" || return 1
+    grep -qF 'The collapsed fix-detail block under them (§ FIX-DETAIL) is outside it: its fixed fields are evidence, not ceremony, and it carries no praise either.' "$TONE" || return 1
+    grep -qF 'The block sits outside the density budget (§ TONE-CALIBRATION).' "$FRAGMENT"
 }
 
 @test "the posted-body contract no longer calls inline comments unchanged" {
@@ -223,6 +251,7 @@ setup() {
         grep -qF '**including the 🤖 prefix and the fix-detail block (§ FIX-DETAIL)**' "$f" || { echo "gate sentence missing in $f"; return 1; }
         grep -qF 'as the task, each with its fix-detail lines (§ FIX-DETAIL).' "$f" || { echo "fix hand-off missing in $f"; return 1; }
     done
+    grep -qF 'If the user edits or removes a block, post their version; a removed block is not put back.' "$FRAGMENT"
 }
 
 @test "both checklists name the block" {
@@ -237,6 +266,11 @@ setup() {
     grep -qF 'Draft no fix-detail block on this path' "$RANGER_AGENT" || return 1
     grep -qF "You write none: they carry only what the skill's verification confirmed." "$SCOUT_AGENT" || return 1
     grep -qF 'Draft no fix-detail block here' "$SCOUT_AGENT"
+}
+
+@test "both agent files say the skill adds the fix-detail lines to the report" {
+    grep -qF 'When the skill assembles this report after its verification passes, each qualifying entry carries its fix-detail lines indented under it (ranger-reviewer SKILL.md § FIX-DETAIL).' "$RANGER_AGENT" || return 1
+    grep -qF "The skill adds each qualifying entry's fix-detail lines after its trace (scout-reviewer SKILL.md § FIX-DETAIL)." "$SCOUT_AGENT"
 }
 
 @test "consumers read the visible text, fingerprint the issue only and hand the lines on" {
