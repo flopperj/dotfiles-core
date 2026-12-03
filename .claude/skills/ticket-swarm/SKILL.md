@@ -560,9 +560,11 @@ For each completed pipeline:
    offered while a blocking issue stands: it would open a PR over it. The
    reasons reach this step as text in the pipeline's summary: a result without
    them, `no review result` included, is class `review`, and `accept N` is
-   never offered for it. A finished ticket for which no `review_result`
-   reached the swarm is held as an unfinished review, with the reason `no
-   review result` and the class `review`, as the implementer skill holds a
+   never offered for it. A ticket that finished with a code change (an advisory ticket
+   has no review) for which neither a `review_result` nor a review the swarm
+   ran itself on a best-of-N attempt reached this step is held as an
+   unfinished review, with the reason `no review result` and the class
+   `review`, as the implementer skill holds a
    reviewer that returned nothing.
 
 **In autonomous mode:** Auto-create draft PRs for all approved tickets (item 2:

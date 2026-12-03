@@ -234,7 +234,7 @@ if (!planValid) {
           log(`Wave ${wave.index} — ${key}: ADVISORY — ${verdict}`)
         } else {
           entries.push({ ticket: key, status: 'done', summary: r.summary, files })
-          ticketResults.push({ ticket: key, status: 'done', summary: r.summary, files })
+          ticketResults.push({ ticket: key, status: 'done', summary: typeof r.summary === 'string' ? r.summary : '', files })
           log(`Wave ${wave.index} — ${key}: done — ${files.length} file(s) touched.`)
         }
       }

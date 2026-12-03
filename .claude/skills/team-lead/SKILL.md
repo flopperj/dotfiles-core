@@ -247,7 +247,7 @@ validate, fall back.
    - `domain` (enum `backend` / `frontend` / `infra` / `unknown`)
    - `blocked` (Jira keys of tickets that did not complete; empty array
      when every ticket succeeded)
-   - `results` (one entry per ticket that finished with a PR, `{ ticket,
+   - `results` (one entry per ticket that finished with status done, `{ ticket,
      status, summary, files }`, its `summary` carrying that ticket's
      `review_result` word for word)
 
@@ -302,7 +302,8 @@ path's Agent-tool fan-out: log the wave width before launching.
   failure analysis, do not retry, and report them under Advisory. Any re-run this produces is a **prose-orchestrated**
   Agent call (see Truncation handling below).
 - Feed the returned object into the Step 4 cluster report, with each
-  finished ticket's `review_result` taken from its entry in `results`.
+  finished ticket's `review_result` taken from its entry in `results`, or
+  from the re-run's own result for a ticket a Step 3.5 re-run finished.
 
 <!-- LEGACY FALLBACK — prose wave execution. Runs ONLY when the
      team-lead-waves workflow invocation or validation fails
@@ -458,7 +459,8 @@ report the cluster summary to ticket-swarm:
 
 The report lists, for each finished ticket, its `review_result` copied
 word for word from that ticket's entry in `results` (on the fallback
-path, from that ticket's result collected in Step 3), because
+path, from that ticket's result collected in Step 3; for a ticket that a
+Step 3.5 re-run finished, from that re-run's own result), because
 ticket-swarm's PR gate reads it there and holds a finished ticket that
 has none.
 
