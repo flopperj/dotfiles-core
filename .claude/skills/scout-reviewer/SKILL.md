@@ -36,6 +36,8 @@ Then read, with a literal host and repo in every command (§ REVIEW-BODY-FORMAT)
 - `gh pr checks <n> --repo <host>/<o>/<r>` — CI at that head, for the body's CI sentence; never the PR description's claim about CI.
 - `gh api --hostname <host> user --jq .login`, then `gh api --hostname <host> repos/<o>/<r>/pulls/<n>/reviews --paginate` — a prior review by that login makes this a **re-review**: keep its id, `commit_id` and body for the "Since my review" table.
 
+In autonomous mode (the caller passed `autonomous` or `swarm_mode: true`, or this skill is running inside a sub-agent) no step of this skill waits for a user: show no menu, ask for no approval, post nothing, and return the findings to the caller, with a Findings Critique verdict of RETHINK reported as it stands.
+
 ### Step 1b: Discover ticket context (when not provided)
 
 **Skip this step when** `ticket_context` was already passed by the caller (swarm mode, code auditor routing). In that case, ticket context is already available — proceed to Step 2.

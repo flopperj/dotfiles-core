@@ -132,23 +132,29 @@ A validated return maps directly onto the Step 3 summary:
   Medium (40-69), High (70-100) — pinned inside the workflow.
 - `components` fills the per-dimension lines (structural / impact /
   scope). A `null` component means that scorer died.
-- `recommendation` seeds the routing recommendation: `scout`, `ranger`,
-  or `none`. `none` means the workflow judged the diff
+- `recommendation` seeds the routing recommendation: `scout`,
+  `ranger`, or `none`. `none` means the workflow judged the diff
   documentation-only. Check that before skipping: read the changed
   paths (`gh pr view <n> --json files`, or the file list in standalone
   mode) against
   [`references/review-heuristics.md`](references/review-heuristics.md)
-  § Documentation-only changes. If any changed file is not prose by
-  that section (an instruction or prompt file, a Markdown or text file
+  § Documentation-only changes, and for each changed Markdown or text
+  file search once for a reader (`git grep -lF -- '<file name>'`),
+  counting only hits in scripts, tests, build files and CI
+  configuration. If any changed file is not prose by that section (an
+  instruction or prompt file, a Markdown or text file the search shows
   a tool reads, a generated, vendored, lock, snapshot, binary or image
   file), or you cannot tell, the signal is overridden: take the
-  reviewer from the `band` and `composite` the workflow returned, as
-  it would have without the signal (`ranger` when `band` is High, or
-  in autonomous mode when `composite` is 65-74; otherwise `scout`),
-  and say `Documentation-only overridden: <path> is not
-  documentation`. Otherwise report "Documentation-only change — no
-  code review needed" and skip the review. The workflow also applies
-  the trivial-diff fast-path internally (lines <= 10, 1-2 files, no
+  reviewer from the `band` and `composite` the workflow returned, by
+  its band rule (`ranger` when `band` is High, or in autonomous mode
+  when `composite` is 65-74; otherwise `scout`), and say
+  `Documentation-only overridden: <path> is not documentation`. The
+  return does not say whether the workflow's trivial-diff branch
+  applied, so an overridden diff never takes it. The check only adds a
+  review: it never turns a `scout` or `ranger` recommendation into
+  `none`. Otherwise report "Documentation-only change — no code review
+  needed" and skip the review. The workflow also applies the
+  trivial-diff fast-path internally (lines <= 10, 1-2 files, no
   security-sensitive paths → lightweight Scout pass).
 
 **Degraded semantics (`degraded: true`):**
@@ -301,6 +307,10 @@ wrapping the skill in a subagent: the reviewer skill is an orchestrator
 that launches its own sub-agents (Ranger launches one finder per angle),
 and a skill running inside a subagent may not be able to launch any. Pass:
 - The PR number
+- The mode: say `autonomous` when this audit runs autonomous (the caller
+  said so, or it runs inside a sub-agent). Either reviewer then shows no
+  menu, posts nothing and returns its report (`ranger-reviewer` SKILL.md
+  Step 1, `scout-reviewer` SKILL.md Step 1)
 - Any user-specified concerns
 - The complexity audit summary (so the reviewer has context on what's
   complex)

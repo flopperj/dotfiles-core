@@ -115,20 +115,27 @@ teardown() {
         'Scout never writes the entry, so a Scout report is complete' 'or its documentation-only line' \
         'does not start with a hold entry' 'A hold entry is the first entry of that section' \
         "the same words quoted inside a finding are that finding's text" \
-        'With no report at all (an error, a cut-off return), set `complete = false`' \
-        'a second review writes the same line: do not offer one' 'the loop takes no action on it'; do
+        'store the entry'"'"'s text after its opening sentence, word for word' \
+        'set `complete = false` and `incomplete = "no review result"`' \
+        '`person` only when the text says `A review can clear: nothing`, and `review` for anything else, `no review result` and a record written in an older form included' \
+        'For `person`: a second review writes the same line, so none is offered'; do
         grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
     done
     [ "$(grep -c '"review_complete": true' "$BABYSIT_SKILL_MD")" -eq 2 ] || return 1
-    grep -qF 'stands for the whole change' "$SKILLS_DIR/babysit-prs/data/state-schema.json" || return 1
-    ! grep -qF 'finished a full pass. Absent' "$SKILLS_DIR/babysit-prs/data/state-schema.json"
+    local schema="$SKILLS_DIR/babysit-prs/data/state-schema.json"
+    grep -qF 'stands for the whole change' "$schema" || return 1
+    jq -er '.["$schema_notes"].per_pr_record.last_review.incomplete' "$schema" | grep -qF "A review can clear: nothing" || return 1
+    jq -er '.["$schema_notes"].per_pr_record.last_review.sha' "$schema" | grep -qF 'decided by the Step 5 table' || return 1
+    ! jq -er '.["$schema_notes"].per_pr_record.last_review.sha' "$schema" | grep -qF 'Re-review only when'
 }
 
 @test "the Actor runs the review in its own context" {
     local p flat
     flat="$(tr '\n' ' ' <"$BABYSIT_SKILL_MD" | tr -s ' ')"
     for p in 'invoke the `/code-auditor` skill in this context, in autonomous mode, not wrapped in a subagent' \
-        '**When this context cannot launch agents**' 'the review in its own context, the fix in a subagent'; do
+        '**When this context cannot launch agents**' 'the review in its own context, the fix in a subagent' \
+        'The auditor forwards `autonomous` to the reviewer it runs' \
+        'For `HOLD:not-clean-review-incomplete`, report as Step 5 § A held review says'; do
         grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
     done
     for p in 'composes the reviewer as a subagent' 'composes the existing agents as subagents'; do
@@ -141,7 +148,10 @@ teardown() {
     flat="$(tr '\n' ' ' <"$BABYSIT_SKILL_MD" | tr -s ' ')"
     for p in '| it has no `complete` field (written before the field existed) | yes, at this SHA |' \
         '| `complete` is `false` | no.' '| `complete` is `true` | no. Reuse `last_review.blockers`' \
-        'set `last_review.sha` to an empty string'; do
+        'set `last_review.sha` to an empty string' \
+        '(§ A held review)' \
+        '### Step 5 (ACTOR): Review — only when the table below says so' \
+        'Review run only when the Step 5 table says so'; do
         grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
     done
     ! grep -qF 'Review this tick iff **both**' <<<"$flat"

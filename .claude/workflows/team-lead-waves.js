@@ -118,7 +118,7 @@ ${priorContext}`
 When the pipeline finishes, return ONLY the JSON object the schema requires:
 - "ticket": "${key}"
 - "status": "done" if the pipeline produced a PR, "advisory" if it ended deliberately with no code change because the correct answer is not a code change (ticket-pickup returned outcome: advisory), "blocked" if it hit a blocker it could not resolve
-- "summary": one short paragraph — what was built (files created/modified, classes/interfaces established, tests written, reviewer outcome), or the analysis's answer if advisory, or why it blocked
+- "summary": one short paragraph — what was built (files created/modified, classes/interfaces established, tests written, reviewer outcome, with the implementer's review_result value copied word for word), or the analysis's answer if advisory, or why it blocked
 - "verdict": advisory only — the one-line ruling ticket-pickup returned (omit otherwise)
 - "files_touched": repo-relative paths of every file the pipeline created or modified (empty array if advisory, or if blocked before any change)
 This is a workflow-owned stage: the schema-validated return IS the completion signal — no sentinel token is required.`

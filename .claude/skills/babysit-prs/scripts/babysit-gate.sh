@@ -263,7 +263,7 @@ _blast_high_by_size() {
 #   (2) CI green (SUCCESS)          (3) zero blockers valid for head
 #   (4) no human CHANGES_REQUESTED  (5) MERGEABLE
 #   (6) not draft / not closed(terminal)   (+) review valid for head SHA
-#   (+) that review finished a full pass
+#   (+) that review stands for the whole change
 # (Condition 1 — authorship/explicit — is folded into blast-radius by `decide`.)
 # ---------------------------------------------------------------------------
 _merge_gate() {
@@ -321,7 +321,7 @@ _merge_gate() {
         printf 'HOLD:stale-review-sha\n'
         return 0
     fi
-    # (+) that review finished a full pass. An unfinished review carries no
+    # (+) that review stands for the whole change. An unfinished review carries no
     # blockers, so absence must hold here exactly as it does for the sha check.
     if [ "$review_complete" != "true" ]; then
         printf 'HOLD:review-incomplete\n'

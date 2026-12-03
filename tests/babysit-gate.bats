@@ -1347,8 +1347,8 @@ JSON
 }
 
 # ===========================================================================
-# Review completeness. A review that did not finish a full pass carries no
-# blockers, so the gate must hold on anything but an explicit `true`.
+# Review completeness. A review that does not stand for the whole change may
+# carry no blockers, so the gate must hold on anything but an explicit `true`.
 # ===========================================================================
 
 @test "merge: HOLD when the review did not finish" {
@@ -1472,4 +1472,11 @@ JSON
     _decide fix "$pr" "$(_flags_all)"
     [ "$status" -eq 0 ]
     [ "$output" = "ALLOW" ]
+}
+
+@test "FAIL-OPEN gate: facts that cannot be read hold" {
+    run "$GATE" defer? --pr 'not json'
+    [ "$output" = "HOLD:human-engaged:review-in-flight" ] || { echo "defer?: $output"; return 1; }
+    run "$GATE" merge-gate --pr '[]'
+    [ "$output" = "HOLD:draft" ] || { echo "merge-gate: $output"; return 1; }
 }

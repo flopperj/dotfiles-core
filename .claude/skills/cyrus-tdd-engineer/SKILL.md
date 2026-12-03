@@ -111,10 +111,13 @@ When `swarm_mode: true` is set, Cyrus adjusts its completion behavior:
   If the reviewer passes with no blocking issues, report success to the
   swarm orchestrator. If it finds issues, report them as blockers.
   If the report's Blockers section starts with a `[review-incomplete]`
-  entry, the review did not finish or left a change unread
-  (`ranger-reviewer` SKILL.md Step 3 § Hold line): report
-  `review_result: unfinished — <the entry's reason>`, not a count of
-  issues, and do not take the entry as something to fix.
+  entry, the review does not stand for the whole change (`ranger-reviewer`
+  SKILL.md Step 3 § Hold line): report `review_result: unfinished — <the
+  entry's two lists of reasons, word for word>`, not a count of issues, and
+  do not take the entry as something to fix. If the reviewer returns no
+  report at all (an error, a cut-off return), report `review_result:
+  unfinished — no review result`: a review that did not come back has not
+  passed.
 
 <!-- BEGIN CORE-ONLY -->
 **Reviewer dedup:** In swarm mode, Cyrus auto-launches the reviewer per
@@ -329,7 +332,7 @@ Implementation complete. What next?
    tests_written: N
    coverage: X%
    reviewer: scout | auditor->scout | auditor->ranger | ranger
-   review_result: passed | N issues found | unfinished — <reason>
+   review_result: passed | N issues found | unfinished — <reasons>
    blockers: [list, if any]
    ```
 3. The swarm orchestrator handles PR creation and user interaction.

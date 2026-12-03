@@ -66,7 +66,7 @@ Wait for the full execution plan (every section it calls for — 12 in full form
 
 The Plan Critique is Optimus scoring its own plan. Before the gate, one fresh-context subagent that did not write the plan tries to break it against the code. It looks for what a plan can get wrong before any code exists: a consumer nobody listed, a case with no outcome, a claim nobody checked.
 
-**Skip this step when** the plan is short-form (it carries only Sections 1, 3, 4, 4a, 6 and 10), or is an existing plan being resumed whose `## Plan Check` section records a result other than `not finished`, and say which on the result line (Step 2). A resumed full-form plan with no recorded result gets the check now. The exception is a plan the implementer has already started (`status: in_progress`, or any todo not `pending`) that records no result, or `not finished`: the repository no longer matches the plan's Before text, so the check is not run, the result is `not run (partly executed plan)`, and the plan goes on from its first `pending` todo. When in doubt about the form, run it.
+**Skip this step when** the plan is short-form (it carries only Sections 1, 3, 4, 4a, 6 and 10), or is an existing plan being resumed whose `## Plan Check` section records a result other than `not finished`, and say which on the result line (Step 2). A resumed full-form plan with no recorded result gets the check now. The one exception is a plan that records no result and that the implementer has already started (`status: in_progress`, or any todo not `pending`): the repository no longer matches the plan's Before text, so the check is not run, the result is `not run (partly executed plan)`, and the plan goes on from its first `pending` todo. A recorded result is never relabelled: a started plan that records `open` or `not finished` is not checked again, keeps that result and is held like any other (Step 2). When in doubt about the form, run it.
 
 **Run it on a complete plan.** Make the section check in § Handoff contract now, and send an incomplete plan back first.
 
@@ -117,7 +117,7 @@ The untrusted-input rule is the reviewers' (`/code-auditor` reference `review-he
 
 **When this context cannot launch agents**: work the six probes yourself, in order, by the same instructions, and start the result line with `Plan check ran in this context: no fresh reader`. Never skip it silently.
 
-**Record the result.** Append a `## Plan Check` section at the end of the plan file and of the plan text you hold, in this form:
+**Record the result.** Write the `## Plan Check` section at the end of the plan file and of the plan text you hold, replacing the one that is there: a plan carries one such section. A reader takes the last `## Plan Check` heading that is outside a code fence, since a plan may quote the form inside one. The form:
 
 ```
 ## Plan Check
@@ -137,7 +137,7 @@ Show the user Optimus's complete plan, including the Plan Critique block.
 
 **Show the plan-check result on the next line**, with its objections and Optimus's answers: `Plan check: clean`, `unverified (N to check first)`, `revised (N settled by the answer check)`, `open (N)`, `not finished (<reason>)`, or `not run (short-form plan)` or `not run (partly executed plan)`. For a resumed plan show the result on the `Result:` line of its `## Plan Check` section; one with no recorded result has just been checked (Step 1b). Below it list the plan's Unverified claims (Section 3a), or say there are none.
 
-**What holds the hand-off.** Two things, and nothing else in this skill: a Critique verdict of `BLOCKED`, and a plan-check result of `open` or `not finished`. A result line that is missing is read as `not finished`. With either, recommend `r` at the gate, and in autonomous mode **do not auto-proceed** to Cyrus: return the verdict and the open objections to the caller (in swarm mode, record the ticket as blocked with them as the reason). Auto-approval applies to clean hand-offs, not to acknowledged plan defects. A verdict of `NEEDS REVISION` also makes `r` the recommendation, and does not stop an autonomous run. A resumed plan passes through this rule like a new one (§ Plan Lifecycle).
+**What holds the hand-off.** Two things hold it at this gate: a Critique verdict of `BLOCKED`, and a plan-check result of `open` or `not finished`. The earlier stops (an incomplete plan sent back, a reply that is only questions) end the run before this gate and are not holds. A result line that is missing is read as `not finished`. With either, recommend `r` at the gate, and in autonomous mode **do not auto-proceed** to Cyrus: return the verdict and the open objections to the caller (in swarm mode, record the ticket as blocked with them as the reason). Auto-approval applies to clean hand-offs, not to acknowledged plan defects. A verdict of `NEEDS REVISION` also makes `r` the recommendation, and does not stop an autonomous run. A resumed plan passes through this rule like a new one (§ Plan Lifecycle).
 
 **In gated mode:** Ask:
 
@@ -383,7 +383,7 @@ Before launching Optimus, check if a plan already exists at the resolved `plan_b
 If found:
 - If `status: planned` or `status: abandoned` (Claude Code) or the plan exists (Cursor) -> ask: "An existing plan for <name> was found. Resume it, or start fresh?"
 - If `status: in_progress` (Claude Code only) -> warn: "This plan is currently being executed. Overwriting will lose progress. Continue?" Require explicit confirmation.
-- If resuming, read the plan file and take it through Step 1b's skip rule and Step 2: show its recorded plan-check result (a full-form plan with none, or with `not finished`, is checked now, unless it is already partly executed: Step 1b), apply § What holds the hand-off, and only then hand off to Cyrus starting from the first `pending` todo. In autonomous mode a held plan is returned to the caller, not handed over.
+- If resuming, read the plan file and take it through Step 1b's skip rule and Step 2: show its recorded plan-check result (the last `## Plan Check` section outside a code fence; a full-form plan with none, or with `not finished`, is checked now unless the implementer has already started it: Step 1b), apply § What holds the hand-off, and only then hand off to Cyrus starting from the first `pending` todo. In autonomous mode a held plan is returned to the caller, not handed over.
 
 ### Abandonment (gate "x")
 

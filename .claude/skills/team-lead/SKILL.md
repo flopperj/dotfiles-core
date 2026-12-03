@@ -332,7 +332,8 @@ Execute the sequencing plan from Step 1, wave by wave:
 3. Collect results from each pipeline:
    - Files changed, tests written, coverage metrics
    - Pass/fail status, blockers encountered
-   - Reviewer results (Scout or Ranger depending on complexity)
+   - Reviewer results (Scout or Ranger depending on complexity), with the
+     `review_result` value copied word for word
 
 4. **Update the swarm context accumulator** with this wave's results
    (files created/modified, classes/interfaces established).

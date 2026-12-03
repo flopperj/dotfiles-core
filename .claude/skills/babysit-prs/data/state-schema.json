@@ -59,12 +59,12 @@
       "fix_attempts": "Count of Cyrus dispatches for this PR this run. Bounded (default 3). Reset by a human commit.",
       "blocker_fingerprints": "Fingerprints (file|category|fuzzy-claim, NOT line number) of blockers seen. A surviving fingerprint after a dispatch trips the non-convergence stop.",
       "last_review": {
-        "sha": "SHA the last review ran against. Re-review only when head_sha != last_review.sha.",
+        "sha": "SHA the last review ran against. Whether to review again is decided by the Step 5 table of the skill: a moved SHA, a record with no complete field, or a sha the user had emptied.",
         "ci": "CI conclusion at last review (change-detector for settled re-arm).",
         "reviewDecision": "GitHub reviewDecision at last review (change-detector for settled re-arm).",
         "blockers": "Count of blocking findings from the last valid review.",
-        "complete": "true only when the review at last_review.sha stands for the whole change: it finished a full pass and left no changed file unread or unaccounted for. Absent or false holds approve and merge.",
-        "incomplete": "The reviewer's hold reason when complete is false, starting with its kind (not read, angles not run, delta scope, unaccounted, nothing readable). Absent otherwise."
+        "complete": "true only when the review at last_review.sha stands for the whole change: the reviewer returned its report and wrote no hold entry. Absent or false holds approve and merge.",
+        "incomplete": "When complete is false: the reviewer's hold entry after its opening sentence, word for word (its reasons under 'A review can clear' and 'Only a person can clear'), or 'no review result' when no report came back. The hold's class is read from this text: person only when it says 'A review can clear: nothing', review otherwise. Absent when complete is true."
       },
       "approved": "true iff the loop has already auto-approved the current head_sha (once-per-SHA dedup). Re-armed on new SHA.",
       "status": "One of: watching | settled | needs-human | merged | closed. merged/closed are terminal; settled is re-armable."

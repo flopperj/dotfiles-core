@@ -378,7 +378,8 @@ Run the `/optimus-planner` skill once per ticket, inside that ticket's pipeline 
 - `unbounded: true` if the swarm was invoked with it
 - `ticket_complexity: medium`
 
-The Optimus skill auto-approves the Cyrus handoff in autonomous mode.
+The Optimus skill auto-approves the Cyrus handoff in autonomous mode unless its
+Step 2 holds it.
 Forwards `ticket_complexity` to Cyrus.
 
 **Complex tickets (Aristotle -> Optimus -> Cyrus):**
@@ -530,16 +531,21 @@ For each completed pipeline:
    Ranger for complex — triggered by Cyrus completion in autonomous mode).
 2. If the reviewer passes (no blocking issues): the ticket is **approved** for PR creation.
 3. If the reviewer finds blocking issues: the ticket is **held** for resolution.
-4. If the review did not finish (the pipeline reported
-   `review_result: unfinished`, or the report's Blockers section starts with
-   a `[review-incomplete]` entry): the ticket is **held as unfinished**. It is
+4. If the review does not stand for the whole change (the pipeline reported
+   `review_result: unfinished`, or the report's Blockers section starts with a
+   `[review-incomplete]` entry): the ticket is **held as unfinished**. It is
    not a blocking issue and no code change clears it, so `fix N` is not
-   offered for it. When the reason starts `not read:`, `angles not run:` or
-   `delta scope`, offer `review N` (run the review again from this session,
-   where finders can launch) and `skip N`. When it starts `unaccounted:` or
-   `nothing readable:`, a second review writes the same line: offer
-   `accept N` (the user has read the named files; the ticket goes on to PR
-   creation with those files named in its summary) and `skip N`.
+   offered for it. The options follow the hold's class and nothing else, read
+   from the reasons by the reviewer's rule (`ranger-reviewer` SKILL.md Step 3
+   § Hold line): the class is `person` only when the reasons say `A review can
+   clear: nothing`, and `review` otherwise. For class `review` offer `recheck
+   N` (run the review again from this session, where finders can launch and
+   its questions can be answered) and `skip N`; for class `person` offer
+   `accept N` (the user has read the named files, or has run the review
+   themselves; the ticket goes on to PR creation with those files named in its
+   summary) and `skip N`. The reasons reach this step as text in the
+   pipeline's summary: a result without them, `no review result` included, is
+   class `review`, and `accept N` is never offered for it.
 
 **In autonomous mode:** Auto-create draft PRs for all approved tickets (reviewer
 passed with no blocking issues). Do NOT wait for user input on approved tickets.
@@ -663,6 +669,8 @@ Create `~/.claude/tasks/<project>/swarm-runs/` if it does not exist.
 | Key | Classification | Pipeline | Domain | Reviewer | Status | Duration | Retries |
 |-----|---------------|----------|--------|----------|--------|----------|---------|
 | {for each ticket...} |
+
+`Reviewer` holds the reviewer and the pipeline's `review_result` word as reported, unchanged (`scout: passed`, `ranger: unfinished`); the retro counts reviews from this column.
 
 ## Blockers
 - {ticket}: {description} (retry {N}: {outcome})
