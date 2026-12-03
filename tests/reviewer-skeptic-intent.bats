@@ -143,6 +143,8 @@ _line_of() {
     local f
     for f in "$INTENT_FRAGMENT" "$RANGER_SKILL" "$SCOUT_SKILL" "$RANGER_AGENT" "$SCOUT_AGENT"; do
         grep -qF 'A Blocker is the exception: report it anyway' "$f" || { echo "missing in $f"; return 1; }
+        grep -qF 'ending its entry'"'"'s first line with `(already raised by <author>)`' "$f" || { echo "tag place missing in $f"; return 1; }
+        ! grep -qF 'tagged `already raised by <author>`' "$f" || { echo "old tag wording in $f"; return 1; }
     done
     grep -qF 'A Blocker that repeats one is never dropped' "$INTENT_FRAGMENT" || return 1
     grep -qF 'html_url' "$INTENT_FRAGMENT" || return 1

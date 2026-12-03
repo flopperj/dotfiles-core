@@ -170,7 +170,7 @@ setup() {
 
 @test "the report carries the fields whatever the tone, as unbulleted indented lines" {
     local report lines prefix n want line
-    grep -qF 'every finding that would carry a block in a peer comment carries the same fields under its entry, whatever tone the review chose' "$FRAGMENT" || return 1
+    grep -qF 'every finding that would carry a block in a peer comment, and a Blocker already raised in a prior comment, carries the same fields under its entry, whatever tone the review chose' "$FRAGMENT" || return 1
     grep -qF 'Tone decides only what posts.' "$FRAGMENT" || return 1
     grep -qF 'a reader counting entries counts it once' "$FRAGMENT" || return 1
     ! grep -qF 'every finding the rows above give a block' "$FRAGMENT" || return 1
@@ -183,6 +183,21 @@ setup() {
         want="${prefix#*|}"
         line="$(printf '%s\n' "$lines" | sed -n "${n}p")"
         [ "${line#"$want"}" != "$line" ] || { echo "report line $n does not start with '$want': $line"; return 1; }
+    done
+}
+
+@test "an already-raised Blocker gets no block but its report entry carries the fields" {
+    local f
+    for f in "$FRAGMENT" "$RANGER_SKILL" "$SCOUT_SKILL"; do
+        grep -qF 'so it gets no block either, and the review body never carries a block. Its report entry still carries the fields (see "The report carries it too" below)' "$f" || { echo "missing in $f"; return 1; }
+        grep -qF 'and a Blocker already raised in a prior comment, carries the same fields under its entry' "$f" || { echo "report rule missing in $f"; return 1; }
+    done
+}
+
+@test "a field quotes markup and code in backticks" {
+    local f
+    for f in "$FRAGMENT" "$RANGER_SKILL" "$SCOUT_SKILL"; do
+        grep -qF 'Markup or code a field quotes goes in backticks, a tag such as `</details>` or `<summary>` above all' "$f" || { echo "missing in $f"; return 1; }
     done
 }
 
