@@ -222,8 +222,8 @@ setup() {
 
 @test "consumers read the visible text, fingerprint the issue only and hand the lines on" {
     grep -qF 'from its visible text only: a collapsed fix-detail block under it' "$REVIEW_RESPOND" || return 1
-    grep -qF -- '`--claim` is the issue description only' "$BABYSIT" || return 1
-    grep -qF 'without any sha or line number' "$BABYSIT" || return 1
+    grep -qF 'The script keeps only the issue description: the first sentence, up to any parenthesised note, without any link, bracketed tag, URL, line number or sha.' "$BABYSIT" || return 1
+    grep -qF 'and the suggested fix after the first sentence' "$BABYSIT" || return 1
     grep -qF 'never the fix-detail lines indented under it' "$BABYSIT" || return 1
     ! grep -qF -- "\`--claim\` is the entry's own first line" "$BABYSIT" || return 1
     grep -qF 'the blocking findings as the report writes them, fix-detail lines included' "$BABYSIT" || return 1

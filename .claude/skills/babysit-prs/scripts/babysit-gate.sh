@@ -27,6 +27,7 @@
 #                   -> a stable normalized token (line-number-independent;
 #                      --line is accepted for caller convenience and is
 #                      DELIBERATELY IGNORED — it never affects the token)
+#                      --claim is reduced to the first sentence of its first line, up to any parenthesised note, without links, bracketed tags, URLs, line numbers or shas
 #   converged?    --prior <fps-json> --surviving <fps-json>
 #                   -> "CONVERGED" | "STOP:non-convergence"
 #   settle?       --pr <facts> --flags <flags>   -> "SETTLE" | "WATCHING"
@@ -501,13 +502,37 @@ cmd_flake_tick() {
 #   finding). The claim is lowercased, punctuation stripped, and whitespace
 #   collapsed, so trivial wording drift collapses to the same fingerprint.
 # ===========================================================================
+# The first sentence is the issue; the link, tags, notes and suggested fix around it vary between reviews of the same finding.
+_claim_core() {
+    printf '%s\n' "$1" | awk 'NR == 1 {
+        s = $0
+        while (gsub(/\]\([^()]*\)/, "]", s)) {}
+        while (gsub(/\[[^][]*\]/, "", s)) {}
+        i = index(s, " (")
+        if (i) s = substr(s, 1, i - 1)
+        gsub(/https?:\/\/[^ \t]*/, "", s)
+        if (match(s, /[.!?]([ \t]|$)/)) s = substr(s, 1, RSTART - 1)
+        print s
+    }'
+}
+
 _normalize_claim() {
     # lowercase -> strip non-alphanumeric-or-space -> collapse whitespace -> trim
     printf '%s' "$1" \
         | tr '[:upper:]' '[:lower:]' \
         | tr -c '[:alnum:] ' ' ' \
         | tr -s ' ' \
-        | sed 's/^ //; s/ $//'
+        | sed 's/^ //; s/ $//' \
+        | awk '{
+            out = ""
+            for (k = 1; k <= NF; k++) {
+                t = $k
+                if (t ~ /^[0-9]+$/ || t ~ /^l[0-9]+$/) continue
+                if (t ~ /^[0-9a-f]+$/ && t ~ /[0-9]/ && length(t) >= 7 && length(t) <= 40) continue
+                out = out (out == "" ? "" : " ") t
+            }
+            printf "%s", out
+        }'
 }
 
 cmd_fingerprint() {
@@ -516,7 +541,7 @@ cmd_fingerprint() {
     [ -n "$FLAG_category" ] || _die "fingerprint requires --category"
 
     local norm token
-    norm="$(_normalize_claim "$FLAG_claim")"
+    norm="$(_normalize_claim "$(_claim_core "$FLAG_claim")")"
     # A short, stable hash keeps the token compact and line-number-independent.
     token="$(printf '%s\037%s\037%s' "$FLAG_file" "$FLAG_category" "$norm" \
         | cksum | awk '{print $1}')"

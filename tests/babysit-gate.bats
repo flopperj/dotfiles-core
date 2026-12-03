@@ -676,6 +676,63 @@ _decide() {
     [ "$output" = "$a" ]
 }
 
+_fp() {
+    run "$GATE" fingerprint --file "src/app.ts" --category "null-deref" --claim "$1"
+    [ "$status" -eq 0 ] || return 1
+    printf '%s' "$output"
+}
+
+@test "fingerprint: a reworded suggested fix, a new link and an added tag on the same issue => SAME token" {
+    local a b c
+    a="$(_fp '- [src/app.ts:12](https://example.test/o/r/blob/0123456789abcdef0123456789abcdef01234567/src/app.ts#L12) User may be null before use. Add a guard before the call.')" || return 1
+    b="$(_fp '- [src/app.ts:40](https://example.test/o/r/blob/89abcdef0123456789abcdef0123456789abcdef/src/app.ts#L40) [repo-context] User may be null before use. Check the session first.')" || return 1
+    c="$(_fp 'User may be null before use.')" || return 1
+    [ "$a" = "$c" ] || return 1
+    [ "$b" = "$c" ]
+}
+
+@test "fingerprint: a parenthesised confidence or verdict note is not part of the claim" {
+    local a b
+    a="$(_fp '[src/app.ts:12] User may be null before use (Scout confidence: 92, Ranger: CONFIRMED — "no guard at app.ts:9. None upstream")')" || return 1
+    b="$(_fp 'User may be null before use (already raised by a reviewer)')" || return 1
+    [ "$a" = "$b" ]
+}
+
+@test "fingerprint: fix-detail lines passed after the first line do not change the token" {
+    local a b
+    a="$(_fp $'User may be null before use. Add a guard.\n  Failure: a signed-out session → crash\n  Evidence (traced): src/app.ts:12')" || return 1
+    b="$(_fp 'User may be null before use.')" || return 1
+    [ "$a" = "$b" ]
+}
+
+@test "fingerprint: line numbers, line anchors and shas inside the description do not change the token" {
+    local a b
+    a="$(_fp '`src/app.ts:12` reads user before the guard added in 0123abc4, see src/app.ts#L12')" || return 1
+    b="$(_fp '`src/app.ts:48` reads user before the guard added in 89abcde0, see src/app.ts#L48')" || return 1
+    [ "$a" = "$b" ]
+}
+
+@test "fingerprint: a different first sentence in the same file and category => DIFFERENT token" {
+    local a b
+    a="$(_fp 'User may be null before use. Add a guard.')" || return 1
+    b="$(_fp 'Session may expire before use. Add a guard.')" || return 1
+    [ "$a" != "$b" ]
+}
+
+@test "fingerprint: a stray parenthesis inside a note's quoted rationale does not change the token" {
+    local a b
+    a="$(_fp '[src/app.ts:12] User may be null before use (Scout confidence: 92, Ranger: CONFIRMED — "fetch( runs first")')" || return 1
+    b="$(_fp '[src/app.ts:12] User may be null before use (Scout confidence: 85, Ranger: CONFIRMED — "returns ) early")')" || return 1
+    [ "$a" = "$b" ]
+}
+
+@test "fingerprint: a bare URL in the description does not change the token" {
+    local a b
+    a="$(_fp 'User may be null before use; first raised at https://example.test/o/r/pull/7#discussion_r1')" || return 1
+    b="$(_fp 'User may be null before use; first raised at https://example.test/o/r/pull/9#discussion_r5')" || return 1
+    [ "$a" = "$b" ]
+}
+
 @test "converged?: >=1 surviving fingerprint => STOP (non-convergence early stop)" {
     # A blocker present before the fix is STILL present after => it survived a
     # dispatch => stop immediately.
