@@ -347,7 +347,7 @@ text are generic, and owner metadata arrives only via `EXPORT_ARGS`.
 
 PRs welcome. Contributions must stay universal — no company- or workspace-specific identifiers. Enforcement is layered: a pre-commit hook gives a fast working-tree warning, and a pre-push gate scans every outgoing commit (trees, author/committer identity, messages). The token data behind these checks is intentionally not part of this repo; on machines without it the checks skip cleanly, and CI shows the company-token scan as a skipped step.
 
-Run `make test` before opening a PR. All 1332 tests must pass.
+Run `make test` before opening a PR. All 1341 tests must pass.
 
 ## License
 

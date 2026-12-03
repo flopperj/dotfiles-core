@@ -23,11 +23,12 @@
 #                   -> "high:<reason>" | "low"
 #   flake-tick    --check <name> --conclusion <SUCCESS|FAILURE|PENDING|NEUTRAL> \
 #                 --prior <state-json> [--new-sha]   -> updated count for the check
-#   fingerprint   --file <path> --category <cat> --claim <text> [--line <n>]
+#   fingerprint   --file <path> --category <cat> (--entry <text> | --claim <text>) [--line <n>]
 #                   -> a stable normalized token (line-number-independent;
 #                      --line is accepted for caller convenience and is
 #                      DELIBERATELY IGNORED — it never affects the token)
-#                      --claim is reduced to the first sentence of its first line, up to any parenthesised note, without links, bracketed tags, URLs, line numbers or shas
+#                      --entry is a review blocker's issue description; what varies between reviews of the same finding is removed first (_entry_core)
+#                      --claim is any other text, such as a CI check name, and is only normalized
 #   converged?    --prior <fps-json> --surviving <fps-json>
 #                   -> "CONVERGED" | "STOP:non-convergence"
 #   settle?       --pr <facts> --flags <flags>   -> "SETTLE" | "WATCHING"
@@ -84,6 +85,7 @@ FLAG_new_sha="false"
 FLAG_file=""
 FLAG_category=""
 FLAG_claim=""
+FLAG_entry=""
 FLAG_surviving=""
 FLAG_last=""
 FLAG_approved_sha=""
@@ -109,6 +111,7 @@ _parse_args() {
             --file)         FLAG_file="${2:-}";          shift 2 ;;
             --category)     FLAG_category="${2:-}";      shift 2 ;;
             --claim)        FLAG_claim="${2:-}";         shift 2 ;;
+            --entry)        FLAG_entry="${2:-}";         shift 2 ;;
             # --line is accepted for CALLER CONVENIENCE (a blocker's line number
             # is natural to pass alongside file/category/claim) but is DELIBERATELY
             # IGNORED by fingerprint: the token is defined to be line-independent
@@ -497,22 +500,61 @@ cmd_flake_tick() {
 
 # ===========================================================================
 # Subcommand: fingerprint
-#   A stable token for a blocker: file + category + NORMALIZED claim. Line number
+#   A stable token for a blocker: file + category + normalized text. Line number
 #   is deliberately NOT part of the token (a finding that moved lines is the same
-#   finding). The claim is lowercased, punctuation stripped, and whitespace
-#   collapsed, so trivial wording drift collapses to the same fingerprint.
+#   finding). Normalizing lowercases, turns everything but letters and digits
+#   into single spaces and trims, so trivial wording drift collapses to the same
+#   fingerprint. Exactly one of --entry and --claim is given, and text with no
+#   letters or digits is refused rather than hashed.
 # ===========================================================================
-# The first sentence is the issue; the link, tags, notes and suggested fix around it vary between reviews of the same finding.
-_claim_core() {
+# Removes from a report entry's first line only what is known to change between
+# reviews of the same finding. Text it cannot identify is kept: an unknown
+# variation makes a finding look new, which the fix-attempt cap bounds, while
+# removing too much would merge two findings and stop the loop early.
+# Plain POSIX awk (no alternation, intervals or brackets inside brackets) so
+# macOS awk, gawk and mawk agree.
+_entry_core() {
     printf '%s\n' "$1" | awk 'NR == 1 {
-        s = $0
-        while (gsub(/\]\([^()]*\)/, "]", s)) {}
-        while (gsub(/\[[^][]*\]/, "", s)) {}
-        i = index(s, " (")
-        if (i) s = substr(s, 1, i - 1)
+        s = " " $0 " "
+        sub(/^[ \t]*[-*+][ \t]+/, " ", s)
+        sub(/^[ \t]*[0-9]+[.)][ \t]+/, " ", s)
+        if (substr(s, 1, 2) == " [" && (e = index(s, "]")) > 0) {
+            loc = substr(s, 3, e - 3)
+            if (loc !~ /[ \t]/ && (loc ~ /:[0-9]+/ || loc ~ /#L[0-9]+/)) {
+                s = substr(s, e + 1)
+                if (substr(s, 1, 1) == "(" && match(s, /[ \t]/)) s = substr(s, RSTART)
+                s = " " s
+            }
+        }
+        t = tolower(s); off = 0
+        while ((i = index(substr(t, off + 1), " (")) > 0) {
+            p = off + i
+            rest = substr(t, p + 2)
+            if (index(rest, "scout confidence") == 1 || index(rest, "finder:") == 1 || index(rest, "already raised by") == 1) {
+                s = substr(s, 1, p - 1)
+                break
+            }
+            off = p + 1
+        }
         gsub(/https?:\/\/[^ \t]*/, "", s)
-        if (match(s, /[.!?]([ \t]|$)/)) s = substr(s, 1, RSTART - 1)
-        print s
+        n = split("repo-context GAP PARTIAL INJECTION", tags, " ")
+        for (k = 1; k <= n; k++) {
+            tag = " [" tags[k] "]"
+            while ((i = index(s, tag)) > 0) s = substr(s, 1, i) substr(s, i + length(tag))
+        }
+        gsub(/#L[0-9]+(-L?[0-9]+)?/, "", s)
+        rest = s; out = ""
+        while (match(rest, /[.][A-Za-z0-9]+:[0-9]+(-[0-9]+)?(:[0-9]+)?/)) {
+            pre = substr(rest, 1, RSTART - 1)
+            w = pre
+            sub(/.*[ \t]/, "", w)
+            m = substr(rest, RSTART, RLENGTH)
+            c = index(m, ":")
+            if (index(w, "/") > 0) out = out pre substr(m, 1, c - 1)
+            else out = out pre m
+            rest = substr(rest, RSTART + RLENGTH)
+        }
+        print out rest
     }'
 }
 
@@ -522,17 +564,7 @@ _normalize_claim() {
         | tr '[:upper:]' '[:lower:]' \
         | tr -c '[:alnum:] ' ' ' \
         | tr -s ' ' \
-        | sed 's/^ //; s/ $//' \
-        | awk '{
-            out = ""
-            for (k = 1; k <= NF; k++) {
-                t = $k
-                if (t ~ /^[0-9]+$/ || t ~ /^l[0-9]+$/) continue
-                if (t ~ /^[0-9a-f]+$/ && t ~ /[0-9]/ && length(t) >= 7 && length(t) <= 40) continue
-                out = out (out == "" ? "" : " ") t
-            }
-            printf "%s", out
-        }'
+        | sed 's/^ //; s/ $//'
 }
 
 cmd_fingerprint() {
@@ -541,7 +573,18 @@ cmd_fingerprint() {
     [ -n "$FLAG_category" ] || _die "fingerprint requires --category"
 
     local norm token
-    norm="$(_normalize_claim "$(_claim_core "$FLAG_claim")")"
+    if [ -n "$FLAG_entry" ] && [ -n "$FLAG_claim" ]; then
+        _die "fingerprint takes --entry or --claim, not both"
+    elif [ -n "$FLAG_entry" ]; then
+        norm="$(_normalize_claim "$(_entry_core "$FLAG_entry")")"
+        [ -n "$norm" ] || norm="$(_normalize_claim "$(printf '%s\n' "$FLAG_entry" | sed -n 1p)")"
+        [ -n "$norm" ] || _die "fingerprint: --entry has no letters or digits"
+    elif [ -n "$FLAG_claim" ]; then
+        norm="$(_normalize_claim "$FLAG_claim")"
+        [ -n "$norm" ] || _die "fingerprint: --claim has no letters or digits"
+    else
+        _die "fingerprint requires --entry or --claim"
+    fi
     # A short, stable hash keeps the token compact and line-number-independent.
     token="$(printf '%s\037%s\037%s' "$FLAG_file" "$FLAG_category" "$norm" \
         | cksum | awk '{print $1}')"

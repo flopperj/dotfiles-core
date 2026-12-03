@@ -23,7 +23,7 @@
 #                --prior <state-json> [--new-sha]
 #                 -> updated count for that check (e.g. "0" / "1" / "2"), and
 #                    on new SHA prints "0" for the queried check (all reset)
-#   fingerprint  --file <path> --category <cat> --claim <text> [--line <n>]
+#   fingerprint  --file <path> --category <cat> (--entry <text> | --claim <text>) [--line <n>]
 #                 -> a stable normalized token (line-number-independent;
 #                    --line is accepted but DELIBERATELY IGNORED)
 #   converged?   --prior <fingerprints-json> --surviving <fingerprints-json>
@@ -639,7 +639,7 @@ _decide() {
 
 # ===========================================================================
 # 3. FINGERPRINT MATCHER / CONVERGENCE
-#    fingerprint --file --category --claim  -> stable token (NOT line number)
+#    fingerprint --file --category (--entry | --claim)  -> stable token (NOT line number)
 #    converged? --prior <fps> --surviving <fps> -> CONVERGED | STOP:non-convergence
 # ===========================================================================
 
@@ -676,61 +676,187 @@ _decide() {
     [ "$output" = "$a" ]
 }
 
-_fp() {
+_fpe() {
+    run "$GATE" fingerprint --file "src/app.ts" --category "null-deref" --entry "$1"
+    [ "$status" -eq 0 ] || return 1
+    printf '%s' "$output"
+}
+
+_fpc() {
     run "$GATE" fingerprint --file "src/app.ts" --category "null-deref" --claim "$1"
     [ "$status" -eq 0 ] || return 1
     printf '%s' "$output"
 }
 
-@test "fingerprint: a reworded suggested fix, a new link and an added tag on the same issue => SAME token" {
+@test "fingerprint --entry: the same issue under a new link, sha and line keeps its token" {
+    local plain a b c
+    plain="$(_fpe 'User may be null before use')" || return 1
+    a="$(_fpe '- [src/app.ts:12](https://example.test/o/r/blob/0123456789abcdef0123456789abcdef01234567/src/app.ts#L12) User may be null before use')" || return 1
+    b="$(_fpe '- [src/app.ts:40](https://example.test/o/r/blob/89abcdef0123456789abcdef0123456789abcdef/src/app.ts#L40) User may be null before use')" || return 1
+    c="$(_fpe '- [src/app.ts:12](../blob/0123456789abcdef0123456789abcdef01234567/src/app.ts#L12) User may be null before use')" || return 1
+    [ "$a" = "$plain" ] || return 1
+    [ "$b" = "$plain" ] || return 1
+    [ "$c" = "$plain" ]
+}
+
+@test "fingerprint --entry: a leading list marker is not part of the issue" {
+    local want a b
+    want="$(_fpe '- [src/app.ts:12] User may be null before use')" || return 1
+    a="$(_fpe '* [src/app.ts:12] User may be null before use')" || return 1
+    b="$(_fpe '1) [src/app.ts:12] User may be null before use')" || return 1
+    [ "$a" = "$want" ] || return 1
+    [ "$b" = "$want" ]
+}
+
+@test "fingerprint --entry: a leading permalink, bare or linked, is not part of the issue" {
+    local a b c plain
+    a="$(_fpe '- https://example.test/o/r/blob/0123456789abcdef0123456789abcdef01234567/src/app.ts#L12-L14 User may be null before use')" || return 1
+    b="$(_fpe '- https://example.test/o/r/blob/89abcdef0123456789abcdef0123456789abcdef/src/app.ts#L20-L22 User may be null before use')" || return 1
+    [ "$a" = "$b" ] || return 1
+    c="$(_fpe '- [src/app.ts#L12-L14](https://example.test/o/r/blob/0123456789abcdef0123456789abcdef01234567/src/app.ts#L12-L14) User may be null before use')" || return 1
+    plain="$(_fpe 'User may be null before use')" || return 1
+    [ "$c" = "$plain" ]
+}
+
+@test "fingerprint --entry: a URL inside the description is dropped" {
+    local a b
+    a="$(_fpe 'User may be null before use; see https://example.test/o/r/pull/7#discussion_r1')" || return 1
+    b="$(_fpe 'User may be null before use; see https://example.test/o/r/pull/9#discussion_r5')" || return 1
+    [ "$a" = "$b" ]
+}
+
+@test "fingerprint --entry: a confidence, verdict or already-raised note and what follows it are dropped" {
+    local want a b c
+    want="$(_fpe '[src/app.ts:12] User may be null before use')" || return 1
+    a="$(_fpe '[src/app.ts:12] User may be null before use (Scout confidence: 92, Ranger: CONFIRMED — "no guard at app.ts:9. None upstream")')" || return 1
+    [ "$a" = "$want" ] || return 1
+    b="$(_fpe '- [src/app.ts:12] User may be null before use (finder: traced, skeptic: REFUTED — "guard at path:line")')" || return 1
+    [ "$b" = "$want" ] || return 1
+    c="$(_fpe '[src/app.ts:12] User may be null before use (already raised by alice)')" || return 1
+    [ "$c" = "$want" ]
+}
+
+@test "fingerprint --entry: a stray parenthesis inside a note does not change the token" {
+    local a b
+    a="$(_fpe '[src/app.ts:12] User may be null before use (Scout confidence: 92, Ranger: CONFIRMED — "fetch( runs first")')" || return 1
+    b="$(_fpe '[src/app.ts:12] User may be null before use (Scout confidence: 85, Ranger: CONFIRMED — "returns ) early")')" || return 1
+    [ "$a" = "$b" ]
+}
+
+@test "fingerprint --entry: the reviewers' bracketed tags are dropped" {
+    local want got tag a b
+    want="$(_fpe '- [src/app.ts:12] User may be null before use')" || return 1
+    for tag in repo-context GAP PARTIAL INJECTION; do
+        got="$(_fpe "- [src/app.ts:12] [$tag] User may be null before use")" || return 1
+        [ "$got" = "$want" ] || { echo "tag kept: $tag"; return 1; }
+    done
+    a="$(_fpe '- [GAP] "export to CSV" → not met')" || return 1
+    b="$(_fpe '- [PARTIAL] "export to CSV" → not met')" || return 1
+    [ "$a" = "$b" ]
+}
+
+@test "fingerprint --entry: a line anchor inside the description is dropped" {
+    local a b
+    a="$(_fpe 'User may be null before use, see src/app.ts#L12-L14')" || return 1
+    b="$(_fpe 'User may be null before use, see src/app.ts#L48')" || return 1
+    [ "$a" = "$b" ]
+}
+
+@test "fingerprint --entry: a path:line reference inside the description is dropped" {
     local a b c
-    a="$(_fp '- [src/app.ts:12](https://example.test/o/r/blob/0123456789abcdef0123456789abcdef01234567/src/app.ts#L12) User may be null before use. Add a guard before the call.')" || return 1
-    b="$(_fp '- [src/app.ts:40](https://example.test/o/r/blob/89abcdef0123456789abcdef0123456789abcdef/src/app.ts#L40) [repo-context] User may be null before use. Check the session first.')" || return 1
-    c="$(_fp 'User may be null before use.')" || return 1
-    [ "$a" = "$c" ] || return 1
-    [ "$b" = "$c" ]
+    a="$(_fpe '`src/app.ts:12` reads user before the guard')" || return 1
+    b="$(_fpe '`src/app.ts:48:7` reads user before the guard')" || return 1
+    c="$(_fpe '`src/app.ts:30-34` reads user before the guard')" || return 1
+    [ "$a" = "$b" ] || return 1
+    [ "$a" = "$c" ]
 }
 
-@test "fingerprint: a parenthesised confidence or verdict note is not part of the claim" {
+@test "fingerprint --entry: a port, a data line number and a path without a directory are kept" {
     local a b
-    a="$(_fp '[src/app.ts:12] User may be null before use (Scout confidence: 92, Ranger: CONFIRMED — "no guard at app.ts:9. None upstream")')" || return 1
-    b="$(_fp 'User may be null before use (already raised by a reviewer)')" || return 1
+    a="$(_fpe 'hardcodes db.example.test:5432 in the client')" || return 1
+    b="$(_fpe 'hardcodes db.example.test:3306 in the client')" || return 1
+    [ "$a" != "$b" ] || { echo "port merged"; return 1; }
+    a="$(_fpe 'CSV import skips line 1 of every file')" || return 1
+    b="$(_fpe 'CSV import skips line 2 of every file')" || return 1
+    [ "$a" != "$b" ] || { echo "data line number merged"; return 1; }
+    a="$(_fpe 'reads app.ts:12 before the guard')" || return 1
+    b="$(_fpe 'reads app.ts:40 before the guard')" || return 1
+    [ "$a" != "$b" ] || { echo "path without a directory merged"; return 1; }
+}
+
+@test "fingerprint --entry: fix-detail lines after the first line do not change the token" {
+    local a b
+    a="$(_fpe $'User may be null before use\n  Failure: a signed-out session → crash\n  Evidence (traced): src/app.ts:12')" || return 1
+    b="$(_fpe 'User may be null before use')" || return 1
     [ "$a" = "$b" ]
 }
 
-@test "fingerprint: fix-detail lines passed after the first line do not change the token" {
+@test "fingerprint --entry: an entry with nothing left falls back to its whole first line" {
     local a b
-    a="$(_fp $'User may be null before use. Add a guard.\n  Failure: a signed-out session → crash\n  Evidence (traced): src/app.ts:12')" || return 1
-    b="$(_fp 'User may be null before use.')" || return 1
-    [ "$a" = "$b" ]
-}
-
-@test "fingerprint: line numbers, line anchors and shas inside the description do not change the token" {
-    local a b
-    a="$(_fp '`src/app.ts:12` reads user before the guard added in 0123abc4, see src/app.ts#L12')" || return 1
-    b="$(_fp '`src/app.ts:48` reads user before the guard added in 89abcde0, see src/app.ts#L48')" || return 1
-    [ "$a" = "$b" ]
-}
-
-@test "fingerprint: a different first sentence in the same file and category => DIFFERENT token" {
-    local a b
-    a="$(_fp 'User may be null before use. Add a guard.')" || return 1
-    b="$(_fp 'Session may expire before use. Add a guard.')" || return 1
+    a="$(_fpe '- [src/a.ts:12](https://example.test/a/1) (already raised by alice)')" || return 1
+    b="$(_fpe '- [src/a.ts:40](https://example.test/a/2) (already raised by bob)')" || return 1
     [ "$a" != "$b" ]
 }
 
-@test "fingerprint: a stray parenthesis inside a note's quoted rationale does not change the token" {
-    local a b
-    a="$(_fp '[src/app.ts:12] User may be null before use (Scout confidence: 92, Ranger: CONFIRMED — "fetch( runs first")')" || return 1
-    b="$(_fp '[src/app.ts:12] User may be null before use (Scout confidence: 85, Ranger: CONFIRMED — "returns ) early")')" || return 1
-    [ "$a" = "$b" ]
+@test "fingerprint: text with no letters or digits is refused" {
+    run "$GATE" fingerprint --file "src/app.ts" --category "null-deref" --entry '   '
+    [ "$status" -eq 1 ] || return 1
+    [[ "$output" == *"no letters or digits"* ]] || return 1
+    run "$GATE" fingerprint --file "src/app.ts" --category "null-deref" --claim '!!'
+    [ "$status" -eq 1 ] || return 1
+    [[ "$output" == *"no letters or digits"* ]]
 }
 
-@test "fingerprint: a bare URL in the description does not change the token" {
-    local a b
-    a="$(_fp 'User may be null before use; first raised at https://example.test/o/r/pull/7#discussion_r1')" || return 1
-    b="$(_fp 'User may be null before use; first raised at https://example.test/o/r/pull/9#discussion_r5')" || return 1
-    [ "$a" = "$b" ]
+@test "fingerprint: --entry and --claim together, or neither, is refused" {
+    run "$GATE" fingerprint --file "src/app.ts" --category "null-deref" --entry 'User may be null' --claim 'User may be null'
+    [ "$status" -eq 1 ] || return 1
+    [[ "$output" == *"not both"* ]] || return 1
+    run "$GATE" fingerprint --file "src/app.ts" --category "null-deref"
+    [ "$status" -eq 1 ] || return 1
+    [[ "$output" == *"requires --entry or --claim"* ]]
+}
+
+@test "fingerprint --entry: different issues in one file and category keep different tokens" {
+    local a b ta tb
+    while IFS='|' read -r a b; do
+        [ -n "$a" ] || continue
+        ta="$(_fpe "$a")" || return 1
+        tb="$(_fpe "$b")" || return 1
+        [ "$ta" != "$tb" ] || { echo "same token: $a | $b"; return 1; }
+    done <<'PAIRS'
+Calling save (the new helper) drops the draft|Calling save (the old helper) leaks the token
+`fetch()` (no timeout) blocks the loop|`fetch()` (wrong URL) hits staging
+- [p](u) (regression) User may be null|- [p](u) (regression) Session may expire
+Uses e.g. the cache key unsanitized in SQL|Uses e.g. the session id unsanitized in SQL
+- [x](https://h/o/r/blob/s/app/(auth)/login/page.tsx#L12) Session cookie is not httpOnly|- [x](https://h/o/r/blob/s/app/(auth)/login/page.tsx#L40) Redirect target is not validated
+- [User may be null before use](https://example.test/a)|- [Session token is logged in plain text](https://example.test/a)
+[`chargeCard()`](https://example.test/a) runs with amount 0|[`refund()`](https://example.test/a) runs with amount 0
+`items[i]` is read past the end|`items[j]` is read past the end
+1. User may be null before use|2. Session token is logged in plain text
+Missing null check. user may be null|Missing null check. session may be null
+loop runs 10 times, not 11|loop runs 3 times, not 2
+returns 500 for ID 1234567|returns 500 for ID abcdef12
+`user.name` may be null before render|`user.email` is never validated before send
+User may be null before use|Session may expire before use
+[GAP] "export to CSV" → not met|[GAP] "export to PDF" → not met
+reads `config.yaml:12` key|reads `config.yml:12` key
+PAIRS
+}
+
+@test "fingerprint --claim: a CI check name keeps the token it had before review entries were reduced" {
+    local name want got
+    while IFS='|' read -r name want; do
+        got="$(_fpc "$name")" || return 1
+        [ "$got" = "$want" ] || { echo "token changed for: $name"; return 1; }
+    done <<'TOKENS'
+test (ubuntu-latest)|fp-2320900203
+build (node 18)|fp-409371928
+build (node 20)|fp-2420585411
+docs (https://example.test/a)|fp-2908680327
+deploy [GAP]|fp-2511592672
+smoke (finder: nightly)|fp-3154999121
+TOKENS
+    [ "$(_fpc 'Test  (ubuntu-latest)')" = "$(_fpc 'test (ubuntu-latest)')" ]
 }
 
 @test "converged?: >=1 surviving fingerprint => STOP (non-convergence early stop)" {

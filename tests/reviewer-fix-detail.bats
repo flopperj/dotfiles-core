@@ -275,8 +275,15 @@ setup() {
 
 @test "consumers read the visible text, fingerprint the issue only and hand the lines on" {
     grep -qF 'from its visible text only: a collapsed fix-detail block under it' "$REVIEW_RESPOND" || return 1
-    grep -qF 'The script keeps only the issue description: the first sentence, up to any parenthesised note, without any link, bracketed tag, URL, line number or sha.' "$BABYSIT" || return 1
-    grep -qF 'and the suggested fix after the first sentence' "$BABYSIT" || return 1
+    grep -qF -- '--entry <text>`' "$BABYSIT" || return 1
+    grep -qF 'without the suggested fix that follows it' "$BABYSIT" || return 1
+    grep -qF 'The script removes only what it can identify as changing between reviews of the same finding: a leading list marker, a leading `[path:line]` or permalink, URLs, the reviewers'"'"' bracketed tags, a confidence, verdict or `(already raised by <author>)` note and everything after it, and line references written as `#LNN` or `dir/file.ext:NN`' "$BABYSIT" || return 1
+    grep -qF 'it keeps link text, `line NN`, ports and every other number' "$BABYSIT" || return 1
+    grep -qF 'as does a line reference it keeps' "$BABYSIT" || return 1
+    grep -qF 'It cannot tell a suggested fix from the issue, so leave the fix off' "$BABYSIT" || return 1
+    grep -qF 'differ only in what the script removes share a fingerprint' "$BABYSIT" || return 1
+    grep -qF 'Its fingerprint takes the check name as `--claim`, never `--entry`' "$BABYSIT" || return 1
+    ! grep -qF 'the first sentence, up to any parenthesised note' "$BABYSIT" || return 1
     grep -qF 'never the fix-detail lines indented under it' "$BABYSIT" || return 1
     ! grep -qF -- "\`--claim\` is the entry's own first line" "$BABYSIT" || return 1
     grep -qF 'the blocking findings as the report writes them, fix-detail lines included' "$BABYSIT" || return 1
