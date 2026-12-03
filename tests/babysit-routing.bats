@@ -106,3 +106,14 @@ teardown() {
         return 1
     fi
 }
+
+@test "the Actor reads an unfinished review as a hold, never as a blocker to fix" {
+    local p flat
+    flat="$(tr '\n' ' ' <"$BABYSIT_SKILL_MD" | tr -s ' ')"
+    for p in '[review-incomplete]' 'leave it out of `blockers` and out of the fingerprints' \
+        'is never fixable' 'HOLD:review-incomplete' \
+        'Scout never writes the entry, so a Scout report is complete' 'or its documentation-only line'; do
+        grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
+    done
+    [ "$(grep -c '"review_complete": true' "$BABYSIT_SKILL_MD")" -eq 2 ]
+}

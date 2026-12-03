@@ -29,7 +29,8 @@
         "sha": "abc123def456",
         "ci": "SUCCESS",
         "reviewDecision": "APPROVED",
-        "blockers": 0
+        "blockers": 0,
+        "complete": true
       },
       "approved": true,
       "status": "watching"
@@ -61,7 +62,9 @@
         "sha": "SHA the last review ran against. Re-review only when head_sha != last_review.sha.",
         "ci": "CI conclusion at last review (change-detector for settled re-arm).",
         "reviewDecision": "GitHub reviewDecision at last review (change-detector for settled re-arm).",
-        "blockers": "Count of blocking findings from the last valid review."
+        "blockers": "Count of blocking findings from the last valid review.",
+        "complete": "true only when the review at last_review.sha finished a full pass. Absent or false holds approve and merge.",
+        "incomplete": "The reviewer's reason when complete is false. Absent otherwise."
       },
       "approved": "true iff the loop has already auto-approved the current head_sha (once-per-SHA dedup). Re-armed on new SHA.",
       "status": "One of: watching | settled | needs-human | merged | closed. merged/closed are terminal; settled is re-armable."

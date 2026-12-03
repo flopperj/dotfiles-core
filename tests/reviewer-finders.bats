@@ -54,6 +54,18 @@ _line_of() {
     grep -nF -- "$1" "$2" | head -n 1 | cut -d: -f1
 }
 
+_cut_sentences() {
+    awk '{ gsub(/[.!?][*_`)]* /, "&\n"); print }' "$@"
+}
+
+_cut_hits() {
+    local CMP NOUN ACT
+    CMP='(below|under|less than|fewer than|<=?|>=|≥|at least|at or above|above|over|exceed(s|ing)?|clear(s|ing)?|reach(es|ing)?|meet(s|ing)?) ?[0-9]{2,3}([^0-9,]|$)|[0-9]{2,3} ?(\+|or (above|higher|more|over|below|lower|less)|and (above|up|over|below|under))'
+    NOUN='(finding|candidate|issue)s?'
+    ACT='(keep|kept|retain|surviv|drop|discard|filter|exclud|remov|omit|skip|ignor|suppress|only (the |those |such )?(finding|candidate|issue)s?|(report|keep|show|draft|post)(s|ed)? only|not (be )?(reported|shown|drafted|kept|included))'
+    _cut_sentences "$@" | grep -iE -- "$CMP" | grep -iE -- "$NOUN" | grep -iE -- "$ACT"
+}
+
 @test "the skill, not the agent, launches the finders" {
     local s
     s="$(_launch_section)"
@@ -88,13 +100,7 @@ _line_of() {
 }
 
 @test "ranger has no shallow scan, no per-issue scoring pass and no confidence cut" {
-    local V='(only|keep|kept|keeps|retain|report|surviv)' f pat sample
-    local -a pats=(
-        "$V[^.]*(scor|confidence|rated)[^.]*[0-9]{2,3} ?(\+|or (above|higher|more|over)|and (above|up|over))"
-        "$V[^.]*(clear|exceed|reach|meet)(s|ing)? (a |the )?([a-z]+ ){0,3}[0-9]{2,3}"
-        "$V[^.]*(scor|confidence|rated)[^.]*(at least|at or above|>=|≥|above|over) ?[0-9]{2,3}"
-        "$V[^.]*(at least|at or above|>=|≥) ?[0-9]{2,3}[^.]*(scor|confidence|rated)"
-    )
+    local f sample
     ! grep -qiF 'shallow scan' "$RANGER_AGENT" || return 1
     ! grep -qF 'Filter out any issue scoring below 80' "$RANGER_AGENT" || return 1
     ! grep -qF 'using a Haiku agent per issue' "$RANGER_AGENT" || return 1
@@ -105,17 +111,23 @@ _line_of() {
     ! grep -qiE '(drop|discard|filter|exclud|remov|cut|omit)[^.]*(below|under|<|less than) ?[0-9]+' "$RANGER_SKILL" || return 1
     ! grep -qiE 'scoring (below|under)' "$RANGER_AGENT" "$RANGER_SKILL" || return 1
     for f in "$RANGER_AGENT" "$RANGER_SKILL"; do
-        for pat in "${pats[@]}"; do
-            ! grep -qiE -- "$pat" "$f" || { echo "positively phrased cut in $f: $pat"; return 1; }
-        done
+        if _cut_hits "$f" | grep -q .; then
+            echo "confidence cut in $f:"
+            _cut_hits "$f"
+            return 1
+        fi
     done
-    for sample in 'Report only issues scoring 80 or above.' 'Keep findings that clear 80.' \
-        'Only findings with confidence >= 80 are reported.'; do
-        local hit=0
-        for pat in "${pats[@]}"; do
-            if grep -qiE -- "$pat" <<<"$sample"; then hit=1; fi
-        done
-        [ "$hit" -eq 1 ] || { echo "pattern set misses: $sample"; return 1; }
+    for sample in 'Skip findings scored below 80.' 'Ignore any finding with confidence under 80.' \
+        'Findings with confidence below 80 are not reported.' 'Suppress candidates rated less than 80.' \
+        'Report only issues scoring 80 or above.' 'Keep findings that clear 80.' \
+        'Only findings with confidence >= 80 are reported.' 'Filter out any issue scoring below 80.'; do
+        _cut_hits <<<"$sample" | grep -q . || { echo "cut detector misses: $sample"; return 1; }
+    done
+    for sample in 'Report a loop whose call count exceeds 100 at realistic volume.' \
+        'Report a timeout that exceeds 30 seconds.' \
+        'GAP findings: confidence 90+ (the requirement exists).' \
+        'With more than 100, keep the 100 most recent and say so.'; do
+        ! _cut_hits <<<"$sample" | grep -q . || { echo "cut detector flags ordinary text: $sample"; return 1; }
     done
 }
 
@@ -287,7 +299,7 @@ _line_of() {
 @test "set-aside files get a hand-edit check that a read-only finder can answer from the diff" {
     local s conv p
     s="$(_launch_section)"
-    for p in 'Set aside: <path (kind)' 'checks each for a hand edit'; do
+    for p in 'Set aside: <path (kind)' 'runs the hand-edit check on them'; do
         grep -qF -- "$p" <<<"$s" || { echo "missing in skill: $p"; return 1; }
     done
     conv="$(sed -n '/^7\. \*\*`conventions`/,/^### What a finder returns/p' "$RANGER_AGENT")"
@@ -341,10 +353,12 @@ _line_of() {
     s="$(_launch_section | tr '\n' ' ' | tr -s ' ')"
     for p in 'in all their waves' \
         'count the first-pass finders returned so far that ran over none of their files' \
-        'The gap pass and a relaunch from the gate are not part of it'; do
+        'The gap pass and a relaunch from the gate are not part of it' \
+        'launch nothing more and judge nothing' "take the verdict from Step 3's table"; do
         grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
     done
-    ! grep -qF 'finders of a first-pass wave' <<<"$s"
+    ! grep -qF 'finders of a first-pass wave' <<<"$s" || return 1
+    ! grep -qF 'present no findings and no verdict' <<<"$s"
 }
 
 @test "ranger carries no scoring-design leftovers, and Scout keeps its own wording" {
@@ -421,7 +435,8 @@ _line_of() {
     core="$(awk '/^<!-- BEGIN CORE-ONLY -->$/{f=1;next} /^<!-- END CORE-ONLY -->$/{f=0;next} f' <<<"$s")"
     rest="$(awk '/^<!-- BEGIN CORE-ONLY -->$/{f=1;next} /^<!-- END CORE-ONLY -->$/{f=0;next} !f' <<<"$s")"
     [ -n "$core" ] || return 1
-    for p in 'agent_truncated' 'completed_after_continuation' '`skipped`'; do
+    for p in 'agent_truncated' 'completed_after_continuation' '`skipped`' \
+        'no sentinel, no note and no `Cannot proceed:` line' 'are not cap hits and emit nothing'; do
         grep -qF -- "$p" <<<"$core" || { echo "missing in core block: $p"; return 1; }
     done
     ! grep -qF 'agent_truncated' <<<"$rest" || return 1
@@ -467,7 +482,8 @@ _line_of() {
     done
     grep -qF 'Its Suggestions can still be posted, with no review body (Step 3)' <<<"$(_step1_section | tr '\n' ' ' | tr -s ' ')" || return 1
     grep -qF 'post the comments with no review body' <<<"$(_step4_section | tr '\n' ' ' | tr -s ' ')" || return 1
-    grep -qF '`INCOMPLETE` is never posted either' <<<"$(_flat "$RANGER_AGENT")"
+    grep -qF '`INCOMPLETE` is never posted either' <<<"$(_flat "$RANGER_AGENT")" || return 1
+    grep -qF 'post its Suggestions as a pending review with the inline comments and no `body`' <<<"$(_flat "$RANGER_AGENT")"
 }
 
 @test "requirements coverage is never skipped silently and its findings reach the skeptic" {
@@ -484,10 +500,94 @@ _line_of() {
 @test "a regenerated file is not an escalation, and a delta review sizes its own range" {
     local p
     for p in 'edits generated or auto-managed code by hand' \
-        'A file regenerated by its tool alongside its source is not a finding'; do
+        'A file regenerated by its tool alongside its source is not a finding' \
+        'Neither is one the hand-edit check could not settle'; do
         grep -qF -- "$p" <<<"$(_flat "$RANGER_AGENT")" || { echo "missing in agent: $p"; return 1; }
     done
     grep -qF 'git diff --numstat <old-sha> <head-sha>' <<<"$(_launch_section)"
+}
+
+@test "an unfinished review carries a hold line that a blocker-count reader cannot take for clean" {
+    local s p h ready r
+    s="$(_step3_section)"
+    for p in '- [review-incomplete] Not a finding.' \
+        "or the scope is delta, the report's Blockers section starts with this line, in every mode" \
+        'It is not a Blocker in the table above' 'is never posted' 'never hands it to the implementer'; do
+        grep -qF -- "$p" <<<"$(_flat <(printf '%s\n' "$s"))" || { echo "missing in step 3: $p"; return 1; }
+    done
+    p='- [review-incomplete] Not a finding. This review did not finish a full pass at <short-sha>:'
+    grep -qF -- "$p" "$RANGER_SKILL" || { echo "missing in skill"; return 1; }
+    grep -qF -- "$p" "$RANGER_AGENT" || { echo "missing in agent"; return 1; }
+    grep -qF 'a caller that reads only the blocker list' <<<"$(_flat "$RANGER_AGENT")" || return 1
+    h="$(_ln '- [review-incomplete] Not a finding.' "$s")"
+    ready="$(_ln '| READY |' "$s")"
+    r="$(_ln '-> r ' "$s")"
+    [ -n "$h" ] && [ -n "$ready" ] && [ -n "$r" ] || return 1
+    [ "$h" -gt "$ready" ] && [ "$h" -lt "$r" ]
+}
+
+@test "a stopped first pass ends in the verdict table and offers no relaunch" {
+    local p
+    for p in 'the first pass was not stopped (Step 2.3)' 'After a stopped first pass no relaunch is offered'; do
+        grep -qF -- "$p" <<<"$(_flat <(_step3_section))" || { echo "missing in step 3: $p"; return 1; }
+    done
+    grep -qF 'put every changed source file under `Not reviewed:`' <<<"$(_flat <(_launch_section))"
+}
+
+@test "a PR with no changed source file has its own shape" {
+    local s flat p a b
+    s="$(_launch_section)"
+    flat="$(_flat <(printf '%s\n' "$s"))"
+    for p in '| Set-aside only | no changed source file |' 'Files: none' 'pick the first shape that applies' \
+        'the hand-edit check is the whole review' '`conventions — hand-edit check — <reason>`' \
+        '"whole diff", or "none"'; do
+        grep -qF -- "$p" <<<"$flat" || { echo "missing in launch: $p"; return 1; }
+    done
+    a="$(_ln '| Set-aside only |' "$s")"
+    b="$(_ln '| Documentation-only |' "$s")"
+    [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] || return 1
+    grep -qF '`Files: none` means only set-aside files changed' <<<"$(_flat "$RANGER_AGENT")"
+}
+
+@test "a hand edit needs evidence in the diff, and what the diff cannot settle is named, not reported" {
+    local agent s3 p
+    agent="$(_flat "$RANGER_AGENT")"
+    for p in '**Not settled**' 'Not a finding and not a candidate' \
+        'a version changed while its checksum or integrity value did not' '### Hand-edit check'; do
+        grep -qF -- "$p" <<<"$agent" || { echo "missing in agent: $p"; return 1; }
+    done
+    ! grep -qF 'when the diff cannot settle it, report it with evidence' <<<"$agent" || return 1
+    s3="$(_flat <(_step3_section))"
+    for p in '1 not settled' 'never says `clean`' 'changes no verdict' 'not asked'; do
+        grep -qF -- "$p" <<<"$s3" || { echo "missing in step 3: $p"; return 1; }
+    done
+    ! grep -qF 'hand-edit check: clean' <<<"$s3"
+}
+
+@test "the run's mode is read from what the caller passes, and is autonomous when unclear" {
+    local p s
+    s="$(_flat <(_step1_section))"
+    for p in 'Which mode this run is in' 'or when this skill is running inside a sub-agent' \
+        'When neither is clear, treat the run as autonomous'; do
+        grep -qF -- "$p" <<<"$s" || { echo "missing in step 1: $p"; return 1; }
+    done
+}
+
+@test "declining a large launch ends the review with no report" {
+    local p s
+    s="$(_flat <(_launch_section))"
+    for p in 'If the user says no, launch nothing and end the review there' 'No report and no verdict follow'; do
+        grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
+    done
+}
+
+@test "a file that looks irrelevant is read, not parked under Not read" {
+    local agent p
+    agent="$(_flat "$RANGER_AGENT")"
+    for p in 'the ones that look irrelevant to it included' 'never for one you judged irrelevant'; do
+        grep -qF -- "$p" <<<"$agent" || { echo "missing in agent: $p"; return 1; }
+    done
+    ! grep -qF 'that you did not open goes under `Not read`' <<<"$agent"
 }
 
 @test "scout is unchanged: it keeps its own analysis and scoring" {

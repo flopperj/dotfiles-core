@@ -83,6 +83,7 @@ _pr_clean_own() {
   "ci": "SUCCESS",
   "blockers": 0,
   "review_valid_for_head": true,
+  "review_complete": true,
   "human_changes_requested": false,
   "mergeable": "MERGEABLE",
   "draft": false,
@@ -1343,4 +1344,80 @@ JSON
     [ "$status" -ne 0 ]
     run "$GATE" claim? --message '[]'
     [ "$status" -ne 0 ]
+}
+
+# ===========================================================================
+# Review completeness. A review that did not finish a full pass carries no
+# blockers, so the gate must hold on anything but an explicit `true`.
+# ===========================================================================
+
+@test "merge: HOLD when the review did not finish" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false')"
+    _decide merge "$pr" "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "HOLD:review-incomplete" ]
+}
+
+@test "FAIL-OPEN merge: review_complete ABSENT => HOLD (absent must not default to true)" {
+    local pr
+    pr="$(_pr_clean_own | jq 'del(.review_complete)')"
+    _decide merge "$pr" "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "HOLD:review-incomplete" ]
+}
+
+@test "FAIL-OPEN merge-gate: review_complete non-boolean => HOLD" {
+    local v pr
+    for v in '"yes"' '"TRUE"' '1' 'null'; do
+        pr="$(_pr_clean_own | jq ".review_complete = $v")"
+        run "$GATE" merge-gate --pr "$pr"
+        [ "$status" -eq 0 ]
+        [ "$output" = "HOLD:review-incomplete" ] || { echo "review_complete=$v: $output"; return 1; }
+    done
+}
+
+@test "approve: HOLD:not-clean-review-incomplete" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false')"
+    _decide approve "$pr" "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "HOLD:not-clean-review-incomplete" ]
+}
+
+@test "auto-approve?: SKIP when the review did not finish" {
+    local pr
+    pr="$(_pr_clean_foreign | jq '.head_sha = "sha-1" | .review_complete = false')"
+    run "$GATE" auto-approve? --pr "$pr" --flags "$(_flags_all)" --approved-sha "" --head-sha "sha-1"
+    [ "$status" -eq 0 ]
+    [ "$output" = "SKIP:not-clean" ]
+}
+
+@test "order: blockers and a stale sha are named before incompleteness, a conflict after it" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false | .blockers = 2')"
+    run "$GATE" merge-gate --pr "$pr"
+    [ "$output" = "HOLD:blockers-2" ] || { echo "blockers: $output"; return 1; }
+    pr="$(_pr_clean_own | jq '.review_complete = false | .review_valid_for_head = false')"
+    run "$GATE" merge-gate --pr "$pr"
+    [ "$output" = "HOLD:stale-review-sha" ] || { echo "stale: $output"; return 1; }
+    pr="$(_pr_clean_own | jq '.review_complete = false | .mergeable = "CONFLICTING"')"
+    run "$GATE" merge-gate --pr "$pr"
+    [ "$output" = "HOLD:review-incomplete" ] || { echo "conflict: $output"; return 1; }
+}
+
+@test "settle?: an own PR under --merge with an unfinished review settles" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false')"
+    run "$GATE" settle? --pr "$pr" --flags "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "SETTLE" ]
+}
+
+@test "fix: an unfinished review does not gate or trigger fix at the gate" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false')"
+    _decide fix "$pr" "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "ALLOW" ]
 }

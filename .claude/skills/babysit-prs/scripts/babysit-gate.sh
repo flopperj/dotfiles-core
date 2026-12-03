@@ -243,11 +243,12 @@ _blast_high_by_size() {
 #   (2) CI green (SUCCESS)          (3) zero blockers valid for head
 #   (4) no human CHANGES_REQUESTED  (5) MERGEABLE
 #   (6) not draft / not closed(terminal)   (+) review valid for head SHA
+#   (+) that review finished a full pass
 # (Condition 1 — authorship/explicit — is folded into blast-radius by `decide`.)
 # ---------------------------------------------------------------------------
 _merge_gate() {
     local pr="$1"
-    local ci blockers changes_req mergeable draft state review_valid
+    local ci blockers changes_req mergeable draft state review_valid review_complete
 
     ci="$(_pr_field "$pr" '.ci' "PENDING")"
     blockers="$(_pr_field "$pr" '.blockers' "0")"
@@ -262,6 +263,7 @@ _merge_gate() {
     # falls through to the != "true" branch below exactly like an explicit
     # `false` does.
     review_valid="$(_pr_field "$pr" '.review_valid_for_head' "__absent__")"
+    review_complete="$(_pr_field "$pr" '.review_complete' "__absent__")"
 
     # (6a) terminal state — closed or merged can never merge.
     if [ "$state" != "OPEN" ]; then
@@ -297,6 +299,12 @@ _merge_gate() {
     # (+) the review must be valid for the current head SHA (stale review veto).
     if [ "$review_valid" != "true" ]; then
         printf 'HOLD:stale-review-sha\n'
+        return 0
+    fi
+    # (+) that review finished a full pass. An unfinished review carries no
+    # blockers, so absence must hold here exactly as it does for the sha check.
+    if [ "$review_complete" != "true" ]; then
+        printf 'HOLD:review-incomplete\n'
         return 0
     fi
     # (5) must be MERGEABLE (no conflicts).
