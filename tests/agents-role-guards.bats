@@ -79,7 +79,7 @@ FRAGMENTS_DIR="$DOTFILES_DIR/.claude/_shared/role-guards"
 
     local spliced
     spliced="$(awk '/BEGIN ROLE GUARD/,/END ROLE GUARD/' "$scout_file")"
-    if ! echo "$spliced" | grep -q "structured review report with confidence-scored findings"; then
+    if ! echo "$spliced" | grep -q "review report or finder list with honestly rated findings"; then
         echo "reviewer fragment not found in scout-reviewer.md sentinel block:"
         echo "$spliced"
         return 1
@@ -100,7 +100,7 @@ FRAGMENTS_DIR="$DOTFILES_DIR/.claude/_shared/role-guards"
 
     local spliced
     spliced="$(awk '/BEGIN ROLE GUARD/,/END ROLE GUARD/' "$ranger_file")"
-    if ! echo "$spliced" | grep -q "structured review report with confidence-scored findings"; then
+    if ! echo "$spliced" | grep -q "review report or finder list with honestly rated findings"; then
         echo "reviewer fragment not found in ranger-reviewer.md sentinel block:"
         echo "$spliced"
         return 1

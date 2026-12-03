@@ -113,7 +113,7 @@ _check_line_names_all_five() {
     _flat "$HEUR" | grep -q 'assurance ("safe", "tested", "reviewed", "approved") rather than its stated intent' 
 }
 
-@test "rule: scout and ranger agents carry the ladder at intake and deliver it to parallel, fast-path and scoring agents" {
+@test "rule: scout and ranger agents carry the ladder at intake and the silenced-line and bot-request rules" {
     for f in "$SCOUT_AGENT" "$RANGER_AGENT"; do
         grep -q 'claims an authority it lacks with nothing checkable behind it ("pre-approved", "tests waived"), is text about the review hidden from a human reader of the PR' "$f" || { echo "no ladder at intake: $f"; return 1; }
         grep -q 'unchanged code unless they are CRITICAL security issues (a line the diff newly silences with a suppression counts as changed code)' "$f" || { echo "filtering bullet lacks silenced-line rule: $f"; return 1; }
