@@ -292,9 +292,10 @@ setup() {
     grep -qF 'from its visible text only: a collapsed fix-detail block under it' "$REVIEW_RESPOND" || return 1
     grep -qF -- '--entry <text>`' "$BABYSIT" || return 1
     grep -qF 'without the suggested fix that follows it' "$BABYSIT" || return 1
-    grep -qF 'The script removes only what it can identify as changing between reviews of the same finding: a leading list marker, a leading `[path:line]` or permalink, URLs, the reviewers'"'"' bracketed tags, a confidence, verdict or `(already raised by <author>)` note and everything after it, and line references written as `#LNN` or `dir/file.ext:NN`' "$BABYSIT" || return 1
-    grep -qF 'it keeps link text, `line NN`, ports and every other number' "$BABYSIT" || return 1
-    grep -qF 'as does a line reference it keeps' "$BABYSIT" || return 1
+    grep -qF 'The script removes only what it can identify as changing between reviews of the same finding: a leading list marker, a leading `[path:line]` or permalink, `http://` and `https://` URLs, the reviewers'"'"' bracketed tags, a confidence, verdict or `(already raised by <author>)` note and everything after it, and line references written as `#LNN`, or as `dir/file.ext:NN` outside a URL of another scheme;' "$BABYSIT" || return 1
+    grep -qF 'it keeps link text, `line NN`, ports, in a URL of any other scheme too, and every other number' "$BABYSIT" || return 1
+    grep -qF 'as does a line reference it keeps (`line NN`, `file.ext:NN` with no directory, or one inside a URL of another scheme) when the line moves' "$BABYSIT" || return 1
+    ! grep -qF 'or permalink, URLs, the reviewers' "$BABYSIT" || return 1
     grep -qF 'It cannot tell a suggested fix from the issue, so leave the fix off' "$BABYSIT" || return 1
     grep -qF 'differ only in what the script removes share a fingerprint' "$BABYSIT" || return 1
     grep -qF 'Its fingerprint takes the check name as `--claim`, never `--entry`' "$BABYSIT" || return 1

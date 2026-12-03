@@ -511,6 +511,9 @@ cmd_flake_tick() {
 # reviews of the same finding. Text it cannot identify is kept: an unknown
 # variation makes a finding look new, which the fix-attempt cap bounds, while
 # removing too much would merge two findings and stop the loop early.
+# Only web links change between reviews of one finding (a new sha or permalink),
+# so only http and https URLs are removed. A URL of another scheme is part of
+# the issue: a :NN inside it is a port, never a line reference.
 # Plain POSIX awk (no alternation, intervals or brackets inside brackets) so
 # macOS awk, gawk and mawk agree.
 _entry_core() {
@@ -520,7 +523,7 @@ _entry_core() {
         sub(/^[ \t]*[0-9]+[.)][ \t]+/, " ", s)
         if (substr(s, 1, 2) == " [" && (e = index(s, "]")) > 0) {
             loc = substr(s, 3, e - 3)
-            if (loc !~ /[ \t]/ && (loc ~ /:[0-9]+/ || loc ~ /#L[0-9]+/)) {
+            if (loc !~ /[ \t]/ && index(loc, "://") == 0 && (loc ~ /:[0-9]+/ || loc ~ /#L[0-9]+/)) {
                 s = substr(s, e + 1)
                 if (substr(s, 1, 1) == "(" && match(s, /[ \t]/)) s = substr(s, RSTART)
                 s = " " s
@@ -550,7 +553,7 @@ _entry_core() {
             sub(/.*[ \t]/, "", w)
             m = substr(rest, RSTART, RLENGTH)
             c = index(m, ":")
-            if (index(w, "/") > 0) out = out pre substr(m, 1, c - 1)
+            if (index(w, "/") > 0 && index(w, "://") == 0) out = out pre substr(m, 1, c - 1)
             else out = out pre m
             rest = substr(rest, RSTART + RLENGTH)
         }

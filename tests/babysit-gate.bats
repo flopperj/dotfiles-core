@@ -785,6 +785,12 @@ _fpc() {
     a="$(_fpe 'see src/x.ts; reads app.ts:12')" || return 1
     b="$(_fpe 'see src/x.ts; reads app.ts:40')" || return 1
     [ "$a" != "$b" ] || { echo "path without a directory merged after a slash"; return 1; }
+    a="$(_fpe '- [src/a.ts:12] redis://cache.local:6379 hardcoded')" || return 1
+    b="$(_fpe '- [src/a.ts:12] redis://cache.local:6380 hardcoded')" || return 1
+    [ "$a" != "$b" ] || { echo "port in a URL merged"; return 1; }
+    a="$(_fpe '- [redis://cache.local:6379] hardcoded in the client')" || return 1
+    b="$(_fpe '- [redis://cache.local:6380] hardcoded in the client')" || return 1
+    [ "$a" != "$b" ] || { echo "port in a leading URL merged"; return 1; }
 }
 
 @test "fingerprint --entry: fix-detail lines after the first line do not change the token" {
