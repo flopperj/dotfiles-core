@@ -301,6 +301,8 @@ setup() {
     grep -qF 'differ only in what the script removes share a fingerprint' "$BABYSIT" || return 1
     grep -qF 'Its fingerprint is `babysit-gate.sh fingerprint --file ci --category ci-failure --claim <check name>`' "$BABYSIT" || return 1
     grep -qF 'so they are these two fixed values every tick. The check name goes in `--claim`, never `--entry`' "$BABYSIT" || return 1
+    grep -qF 'a check name is not a review entry, and under `--claim` it keeps the token it had before review entries were reduced.' "$BABYSIT" || return 1
+    ! grep -qF 'stay two failures' "$BABYSIT" || return 1
     grep -qF '(`fingerprint --file ci --category ci-failure --claim unit-tests`)' "$BABYSIT" || return 1
     ! grep -qF '(`--claim unit-tests`)' "$BABYSIT" || return 1
     ! grep -qF 'the first sentence, up to any parenthesised note' "$BABYSIT" || return 1
@@ -308,11 +310,18 @@ setup() {
     ! grep -qF -- "\`--claim\` is the entry's own first line" "$BABYSIT" || return 1
     grep -qF 'the blocking findings as the report writes them, fix-detail lines included' "$BABYSIT" || return 1
     grep -qF 'so a review finding is dispatched only from a report in this session.' "$BABYSIT" || return 1
-    grep -qF 'if that review is complete, review again at that SHA first (Step 5 items 2 and 3) and dispatch from the new report, whose fingerprints are the set before the dispatch; if it is incomplete, dispatch no review finding this tick (a CI failure is still dispatched), since an incomplete review is not repeated at the same SHA (§ A held review). Never dispatch a finding from memory.' "$BABYSIT" || return 1
-    grep -qF '(a fix whose report is not in this session reviews again first: Step 6 item 4) |' "$BABYSIT" || return 1
+    grep -qF 'When Step 5 reused the stored review, complete or not, and its report is not in this session, dispatch no review finding this tick and change nothing stored; the loop does not review that SHA again on its own.' "$BABYSIT" || return 1
+    grep -qF 'A CI failure is still dispatched, and its own fingerprint is then the whole set before the dispatch (item 3).' "$BABYSIT" || return 1
+    grep -qF 'When the stored review has blockers, report `#NNN: <n> blockers not dispatched — their report is not in this session`, and say how it clears: a new commit, or the user asking for this SHA to be reviewed again (§ A held review), which is not offered for a hold only a person can clear. Never dispatch a finding from memory.' "$BABYSIT" || return 1
+    ! grep -qF 'review again at that SHA first' "$BABYSIT" || return 1
+    ! grep -qF 'reviews again first' "$BABYSIT" || return 1
+    grep -qF 'Increment `fix_attempts` when Cyrus is dispatched.' "$BABYSIT" || return 1
+    ! grep -qF 'Increment `fix_attempts`.' "$BABYSIT" || return 1
+    grep -qF 'the reviewed code is the code being approved or merged. A finding whose report is not in this session is not dispatched (Step 6 item 4) |' "$BABYSIT" || return 1
     grep -qF 'Until then, a finding whose report is not in this session is not dispatched (Step 6 item 4) |' "$BABYSIT" || return 1
-    grep -qF 'or, before a fix, a complete review whose report is not in this session (Step 6 item 4);' "$BABYSIT" || return 1
-    grep -qF 'an incomplete one not repeated unless the user asks' "$BABYSIT" || return 1
+    grep -qF '(no stored review, a moved SHA or the user asking, a record with no `complete` field); dispatched via' "$BABYSIT" || return 1
+    grep -qF 'a review at the same SHA, complete or not, reused and not repeated unless the user asks; a finding whose report is not in this session not dispatched (Step 6 item 4)' "$BABYSIT" || return 1
+    ! grep -qF 'before a fix, a complete review' "$BABYSIT" || return 1
     grep -qF 'each entry as the reviewer wrote it, with its fix-detail lines' "$CYRUS_SKILL" || return 1
     grep -qF "On the swarm's \`team-lead-waves\` workflow path, the team-lead result keeps only a one-paragraph \`summary\` of the review" "$CYRUS_SKILL" || return 1
     grep -qF '(the gate'"'"'s `fix` hand-off, the PR-watching loop, the implementer'"'"'s swarm report)' "$FRAGMENT" || return 1
