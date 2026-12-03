@@ -705,7 +705,10 @@ _fpc() {
     a="$(_fpe '* [src/app.ts:12] User may be null before use')" || return 1
     b="$(_fpe '1) [src/app.ts:12] User may be null before use')" || return 1
     [ "$a" = "$want" ] || return 1
-    [ "$b" = "$want" ]
+    [ "$b" = "$want" ] || return 1
+    a="$(_fpe '1. [src/a.ts:12](https://h/o/r/blob/aaaa/src/a.ts#L12) User may be null')" || return 1
+    b="$(_fpe '2. [src/a.ts:40](https://h/o/r/blob/bbbb/src/a.ts#L40) User may be null')" || return 1
+    [ "$a" = "$b" ]
 }
 
 @test "fingerprint --entry: a leading permalink, bare or linked, is not part of the issue" {
@@ -722,6 +725,9 @@ _fpc() {
     local a b
     a="$(_fpe 'User may be null before use; see https://example.test/o/r/pull/7#discussion_r1')" || return 1
     b="$(_fpe 'User may be null before use; see https://example.test/o/r/pull/9#discussion_r5')" || return 1
+    [ "$a" = "$b" ] || return 1
+    a="$(_fpe 'User may be null before use; see http://ghe.local/o/r/blob/0123abcd/src/a.ts#L12')" || return 1
+    b="$(_fpe 'User may be null before use; see http://ghe.local/o/r/blob/89abcdef/src/a.ts#L40')" || return 1
     [ "$a" = "$b" ]
 }
 
