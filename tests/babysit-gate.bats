@@ -782,6 +782,9 @@ _fpc() {
     a="$(_fpe 'reads app.ts:12 before the guard')" || return 1
     b="$(_fpe 'reads app.ts:40 before the guard')" || return 1
     [ "$a" != "$b" ] || { echo "path without a directory merged"; return 1; }
+    a="$(_fpe 'see src/x.ts; reads app.ts:12')" || return 1
+    b="$(_fpe 'see src/x.ts; reads app.ts:40')" || return 1
+    [ "$a" != "$b" ] || { echo "path without a directory merged after a slash"; return 1; }
 }
 
 @test "fingerprint --entry: fix-detail lines after the first line do not change the token" {
@@ -792,10 +795,14 @@ _fpc() {
 }
 
 @test "fingerprint --entry: an entry with nothing left falls back to its whole first line" {
-    local a b
+    local a b c d
     a="$(_fpe '- [src/a.ts:12](https://example.test/a/1) (already raised by alice)')" || return 1
     b="$(_fpe '- [src/a.ts:40](https://example.test/a/2) (already raised by bob)')" || return 1
-    [ "$a" != "$b" ]
+    [ "$a" != "$b" ] || return 1
+    c="$(_fpe $'- [src/a.ts:12](https://example.test/a/1) (already raised by alice)\n  Failure: a signed-out session → crash')" || return 1
+    d="$(_fpe $'- [src/a.ts:12](https://example.test/a/1) (already raised by alice)\n  Failure: an expired token → crash')" || return 1
+    [ "$c" = "$a" ] || return 1
+    [ "$d" = "$a" ]
 }
 
 @test "fingerprint: text with no letters or digits is refused" {
@@ -840,6 +847,10 @@ returns 500 for ID 1234567|returns 500 for ID abcdef12
 User may be null before use|Session may expire before use
 [GAP] "export to CSV" → not met|[GAP] "export to PDF" → not met
 reads `config.yaml:12` key|reads `config.yml:12` key
+Calling save (the new helper) drops the draft (Scout confidence: 92, Ranger: CONFIRMED)|Calling save (the old helper) leaks the token (Scout confidence: 88, Ranger: CONFIRMED)
+Calling save (the new helper) drops the draft (finder: traced, skeptic: CONFIRMED)|Calling save (the old helper) leaks the token (finder: traced, skeptic: CONFIRMED)
+Calling save (the new helper) drops the draft (already raised by alice)|Calling save (the old helper) leaks the token (already raised by alice)
+- [user read at src/a.ts:12 before guard](https://example.test/a) crashes the page|- [token logged at src/a.ts:12 before send](https://example.test/a) crashes the page
 PAIRS
 }
 
