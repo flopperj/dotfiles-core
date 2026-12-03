@@ -515,9 +515,12 @@ cmd_flake_tick() {
 # so only http and https URLs are removed. A URL of another scheme is part of
 # the issue: a :NN inside it is a port, never a line reference.
 # Plain POSIX awk (no alternation, intervals or brackets inside brackets) so
-# macOS awk, gawk and mawk agree.
+# macOS awk, gawk and mawk agree. It runs byte-wise (LC_ALL=C): tolower then
+# changes only ASCII letters, so a position found in the lowered copy is the
+# same position in the original. Other letters pass through to _normalize_claim,
+# which runs in the caller's locale.
 _entry_core() {
-    printf '%s\n' "$1" | awk 'NR == 1 {
+    printf '%s\n' "$1" | LC_ALL=C awk 'NR == 1 {
         s = " " $0 " "
         sub(/^[ \t]*[-*+][ \t]+/, " ", s)
         sub(/^[ \t]*[0-9]+[.)][ \t]+/, " ", s)

@@ -733,6 +733,10 @@ _fpc() {
     b="$(_fpe '- [src/app.ts:12] User may be null before use (finder: traced, skeptic: REFUTED — "guard at path:line")')" || return 1
     [ "$b" = "$want" ] || return 1
     c="$(_fpe '[src/app.ts:12] User may be null before use (already raised by alice)')" || return 1
+    [ "$c" = "$want" ] || return 1
+    export LC_ALL=C.UTF-8
+    want="$(_fpe '- [src/a.ts:40] İstanbul bug in café')" || return 1
+    c="$(_fpe '- [src/a.ts:12] İstanbul bug in café (already raised by bob)')" || return 1
     [ "$c" = "$want" ]
 }
 
