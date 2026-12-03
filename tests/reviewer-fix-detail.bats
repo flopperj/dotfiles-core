@@ -198,6 +198,7 @@ setup() {
     local f
     for f in "$FRAGMENT" "$RANGER_SKILL" "$SCOUT_SKILL"; do
         grep -qF 'Markup or code a field quotes goes in backticks, a tag such as `</details>` or `<summary>` above all' "$f" || { echo "missing in $f"; return 1; }
+        grep -qF 'A quote that itself contains a backtick goes between a longer run of backticks than any inside it, with a space inside each end' "$f" || { echo "backtick-in-quote rule missing in $f"; return 1; }
     done
 }
 
