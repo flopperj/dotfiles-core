@@ -179,8 +179,9 @@ _mcp_for() {
 
 # Space-separated sibling-skill dependencies (install-alongside list), in the
 # order they should render. Empty means standalone. A dependency is a skill
-# this SKILL.md actually invokes (Skill tool or Agent tool) — a redirect in a
-# "when not to use" note or a "companion" pointer is not a dependency.
+# this SKILL.md actually invokes (Skill tool or Agent tool), or one whose files
+# its agent points at for a definition — a redirect in a "when not to use"
+# note or a "companion" pointer is not a dependency.
 _deps_for() {
     case "$1" in
         forge) echo "grill-me to-prd aristotle-deconstructor optimus-planner" ;;   # Cyrus runs inside the aristotle/optimus pipelines
@@ -189,7 +190,7 @@ _deps_for() {
         code-auditor) echo "scout-reviewer ranger-reviewer" ;;
         scout-reviewer) echo "cyrus-tdd-engineer" ;;
         ranger-reviewer) echo "cyrus-tdd-engineer" ;;
-        optimus-planner) echo "cyrus-tdd-engineer aristotle-deconstructor" ;;
+        optimus-planner) echo "cyrus-tdd-engineer aristotle-deconstructor ranger-reviewer" ;;   # the agent file points at ranger-reviewer's for sweep angles and evidence levels
         grill-me) echo "to-prd" ;;
         to-prd) echo "" ;;
     esac

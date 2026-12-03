@@ -783,7 +783,7 @@ _prefix_file() {
         || { echo "ranger deps line wrong or missing"; return 1; }
 
     f="$TARGET/skills/optimus-planner/SKILL.md"
-    grep -q '^\*\*Requires (install alongside):\*\* `cyrus-tdd-engineer`, `aristotle-deconstructor`$' "$f" \
+    grep -q '^\*\*Requires (install alongside):\*\* `cyrus-tdd-engineer`, `aristotle-deconstructor`, `ranger-reviewer`$' "$f" \
         || { echo "optimus deps line wrong or missing"; return 1; }
 
     f="$TARGET/skills/grill-me/SKILL.md"

@@ -63,8 +63,8 @@
         "ci": "CI conclusion at last review (change-detector for settled re-arm).",
         "reviewDecision": "GitHub reviewDecision at last review (change-detector for settled re-arm).",
         "blockers": "Count of blocking findings from the last valid review.",
-        "complete": "true only when the review at last_review.sha finished a full pass. Absent or false holds approve and merge.",
-        "incomplete": "The reviewer's reason when complete is false. Absent otherwise."
+        "complete": "true only when the review at last_review.sha stands for the whole change: it finished a full pass and left no changed file unread or unaccounted for. Absent or false holds approve and merge.",
+        "incomplete": "The reviewer's hold reason when complete is false, starting with its kind (not read, angles not run, delta scope, unaccounted, nothing readable). Absent otherwise."
       },
       "approved": "true iff the loop has already auto-approved the current head_sha (once-per-SHA dedup). Re-armed on new SHA.",
       "status": "One of: watching | settled | needs-human | merged | closed. merged/closed are terminal; settled is re-armable."

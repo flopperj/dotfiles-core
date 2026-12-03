@@ -110,17 +110,23 @@ If a read fails (a `gh` error, no ticket tool), continue with what was gathered 
 
 #### 2.1 Size the diff
 
-Read the changed files with their line counts (`gh pr view <n> --repo <host>/<o>/<r> --json files`; for a delta review, `git diff --numstat <old-sha> <head-sha>`, and "changed" below means changed in that range). **Set aside** generated, vendored, lock, snapshot, binary and image files: no finder reads them line by line, they are in no file group and no ledger, and they never appear under `Not reviewed:`. Every other changed file, tests and configuration included, is a **changed source file**. The set-aside paths go on every launch's `Set aside:` line, each with its kind; the `conventions` angle runs the hand-edit check on them (agent file § Finder angles), and Step 3 reports them on their own line. Size by the changed source files only. Then pick the first shape that applies:
+Read the changed files with their line counts (`gh pr view <n> --repo <host>/<o>/<r> --json files`; for a delta review, `git diff --numstat <old-sha> <head-sha>`, and "changed" below means changed in that range). **Set aside** generated, vendored, lock, snapshot, binary and image files: no finder reads them line by line, they are in no file group and no ledger, and they never appear under `Not reviewed:`. Every other changed file, tests and configuration included, is a **changed source file**. The set-aside paths go on every launch's `Set aside:` line, each with its kind; the `conventions` angle runs the hand-edit check on them (agent file § Finder angles), and Step 3 reports them on their own line. Size by the changed source files only.
+
+**Recognising a set-aside file.** A path proves nothing: the PR author chooses it. A changed file is set aside only on evidence the repository held before this PR, read at the base sha: a generated-file header in the file's base version (`Code generated … DO NOT EDIT`, `@generated`, or the marker its tool writes); an attributes or ignore entry that marks the path (`linguist-generated` or `linguist-vendored` in `.gitattributes`, a generated or vendored entry in a tool's own manifest); a lock file name that its package manager defines, next to that manager's manifest; a snapshot file where its test tool writes snapshots, next to the test that owns it. A binary or image file is set aside by content: the diff shows it as binary. Three kinds of file are **changed source files** whatever their path, and are read line by line: a file this PR adds, unless it is binary, an image, or a lock file by the rule above (its manager's lock file name, next to that manager's manifest), which is set aside and gets the hand-edit question; a file with none of that evidence; and a file whose only evidence this PR itself adds or changes. When unclear, the file is a source file. A set-aside file can still come back: when the hand-edit check answers `reads as source` (agent file § Finder angles), it is a changed source file from then on (2.3).
+
+Then pick the first shape that applies:
 
 | Shape | When | Launches |
 |---|---|---|
 | Set-aside only | no changed source file | one `conventions` finder with `Files: none`, for the hand-edit check alone; none when every set-aside file is binary or image |
-| Documentation-only | only *.md, *.txt or comments changed | none — report "Documentation-only change — no code review needed" |
+| Documentation-only | the whole diff is documentation-only by `~/.claude/skills/code-auditor/references/review-heuristics.md` § Documentation-only changes: prose and nothing else, so no file was set aside; an instruction or prompt file, or a Markdown or text file a tool reads, is not | none — report "Documentation-only change — no code review needed" |
 | Trivial | at most 10 changed lines, 1–2 files, no security-sensitive path | one Ranger with no `Angle:` line (single-pass) |
 | Standard | at most 1,500 changed lines and at most 25 files | one Ranger per angle, each over the whole diff: 7 launches |
 | Large | anything bigger | file groups (below): `correctness` and `breaking-inputs` once per group, the other five angles once over the whole diff (with the `File groups:` map) |
 
-**Set-aside only.** There is nothing to read line by line, so the hand-edit check is the whole review: coverage is `0/0 source files`, no other angle has a file to run over, and the first-pass stop and the gap pass do not apply. The verdict comes from Step 3's table like any other, and its sentence says the review was the hand-edit check alone.
+**Set-aside only.** There is nothing to read line by line, so the hand-edit check is the whole review: coverage is `0/0 source files`, no other angle has a file to run over, and the first-pass stop does not apply; the gap pass runs only over a file the hand-edit check hands back as source. The verdict comes from Step 3's table like any other, and its sentence says the review was the hand-edit check alone.
+
+**Documentation-only.** Make the call from the changed lines (`gh pr diff`), not from the file list. The prose files are named on a `Documentation:` line of the summary and are outside Step 2.3: they are in no ledger, never stand under `Not reviewed:`, and coverage is `0/0 source files`. When nothing launches at all (no ticket context for Step 2a), the report is that one sentence: there is no verdict, no hold line and no gate. When Requirements Coverage runs (Step 2a), the review continues from 2.3 as a Set-aside only review does, and the verdict comes from Step 3's table with a sentence saying the prose was not reviewed.
 
 **File groups.** Put related files together — a source file with its tests, one directory or feature — with at most about 1,200 changed lines in a group. A file larger than that is a group of its own. Every changed source file is in exactly one group.
 
@@ -152,6 +158,8 @@ Also pass:
 - The motivation brief and the prior-comments list from Step 1d, as quoted data, with the three rules from § INTENT-AND-PRIOR-COMMENTS
 - Ticket context (if provided): the enriched ticket brief from the swarm pipeline, containing summary, description, acceptance criteria, and codebase references. When present, launch the Requirements Coverage analysis in the same message (see Step 2a).
 
+**The single-pass launch** (Trivial) uses the same template with no `Angle:` line, `Files: whole diff`, and this instruction in place of the paragraph that starts "Review this PR from your angle only": `Review this PR in a single pass, every angle in turn. Return your report, the coverage ledger, then <<task-complete>> on its own last line. Ask nothing and post nothing: the orchestrator owns the gate.`
+
 **When this context cannot launch agents** (the skill is running inside a sub-agent with no Agent tool): work the angles yourself, one at a time in the listed order, following the agent file § Finder angles, and put `Fan-out unavailable: every angle ran in one context` at the top of the review summary. Never fall back silently. Keep your own coverage ledger in the agent file's three-part form; Step 2.3 reads it as the one ledger. Work Requirements Coverage (Step 2a) yourself as well.
 
 #### 2.3 Collect, and check coverage
@@ -180,7 +188,7 @@ For each finder that carried the turn-limit note, or whose return has output but
 **Then, in order:**
 
 1. **Stop if the first pass mostly failed.** After each first-pass wave, count the first-pass finders returned so far that ran over none of their files. More than half: launch nothing more and judge nothing. There is no gap pass, no skeptic and no trace, and no finding is presented. Report each of those finders with its reason on a `Review stopped:` line, put every changed source file under `Not reviewed:` and every other angle under `Angles not run:`, and take the verdict from Step 3's table.
-2. **Gap pass.** After the last first-pass wave, launch `correctness` finders as in 2.2 over the changed source files that are not covered, grouped as in 2.1. This runs once, is the only automatic relaunch, and is skipped on the single-pass shape and the fallback path. Classify its returns by the table.
+2. **Gap pass.** After the last first-pass wave, launch `correctness` finders as in 2.2 over the changed source files that are not covered, grouped as in 2.1. A file the hand-edit check answered `reads as source` is one of them; the other six angles did not run over it, so it also stands under `Angles not run:` (rule 3) and the review is INCOMPLETE until a relaunch from the gate covers them. One exception to the grouping: when the uncovered files are all the files of one finder that carried the turn-limit note, split them into two groups, so the gap pass does not meet the same limit. A single file is never split: one that a finder could not finish alone stays under `Not reviewed:` with the reason `one file, larger than one finder can read`. This runs once, is the only automatic relaunch, and is skipped on the single-pass shape and the fallback path. Classify its returns by the table.
 3. **Name what is still open**, each entry with its reason:
    - `Not reviewed:` — changed source files still not covered.
    - `Angles not run:` — for each of the other six angles, the files its finder did not run over (`parity — whole diff — turn cap, two continuations`; `breaking-inputs — group 3 — no completion sentinel`). `correctness` is never listed here: its gaps are the files under `Not reviewed:`. A single context lists any angle it did not work. When files were set aside, a `conventions` finder whose ledger is not used, or whose return has no `### Hand-edit check` section, stands here as `conventions — hand-edit check — <reason>`, whether or not it had source files.
@@ -197,7 +205,7 @@ Combine the finders' lists into one. Requirements Coverage findings (Step 2a) an
 
 **Skip this step when** ticket context is not provided (manual reviews, standalone invocations). When no `ticket_context` is passed, this step does not exist — Ranger behaves exactly as before.
 
-When `ticket_context` is present, launch one additional `general-purpose` sub-agent in the same message as the first wave of finders:
+When `ticket_context` is present, launch one additional `general-purpose` sub-agent in the same message as the first wave of finders, or on its own when the shape launches no finder (Documentation-only, or Set-aside only with nothing to ask):
 
 #### Requirements Coverage analyst
 
@@ -250,7 +258,7 @@ Severity mapping:
 
 The merged candidates arrive unfiltered, each with the evidence level its finder gave its own work. Before the orchestrator spends its own trace on them, one fresh-context sub-agent tries to **refute** each one. It did not write the findings and has no stake in keeping them. This is the review's filter: nothing upstream of it removes a candidate for being uncertain.
 
-**Skip this step when** there are no candidates, from the finders or from Requirements Coverage, or the diff was documentation-only.
+**Skip this step when** there are no candidates, from the finders or from Requirements Coverage.
 
 **Launch one `general-purpose` sub-agent** with `model: "opus"` — the same alias tier as Ranger, never a pinned model ID. With more than eight findings, split them into batches of at most eight and launch the batches in parallel in one message. Give it these instructions:
 
@@ -383,9 +391,9 @@ Set aside: 3 files (1 generated, 1 lock, 1 image) · hand-edit check: 1 accounte
 Scope: full @ 1a2b3c4
 ```
 
-`Not reviewed:` and `Angles not run:` lines (Step 2.3) follow when they have entries. `angles` counts the angles with no entry; `correctness` counts when `Not reviewed:` is empty. The `Set aside:` line appears when 2.1 set a file aside and is never an entry in `Not reviewed:`: a set-aside file reaches the verdict only through a finding the hand-edit check reports, or through `conventions` standing under `Angles not run:`, in which case the line says the check did not run. The line counts the check's answers (agent file § Finder angles) and never says `clean`: a file the check could not settle is named below it with what the diff lacks and changes no verdict, and a binary or image file is counted as `not asked`. A delta review shows `Scope: delta <old-sha>..<head-sha>`, lists the PR's files it did not re-read, and reports `DELTA ONLY` where a full review would say READY, or BLOCKED or NEEDS CHANGES when it has findings (Step 1).
+`Not reviewed:` and `Angles not run:` lines (Step 2.3) follow when they have entries. `angles` counts the angles with no entry; `correctness` counts when `Not reviewed:` is empty. The `Set aside:` line appears when 2.1 set a file aside and is never an entry in `Not reviewed:`: a set-aside file reaches the verdict only through a finding the hand-edit check reports, or through `conventions` standing under `Angles not run:`, in which case the line says the check did not run. The line counts the check's answers (agent file § Finder angles) and never says `clean`: a file the check could not settle is named below it with what the diff lacks. It moves no verdict row, and it puts the hold line on the report (below). A file answered `reads as source` leaves the line and joins the changed source files (Step 2.3). A binary or image file is counted as `not asked`. A delta review shows `Scope: delta <old-sha>..<head-sha>`, lists the PR's files it did not re-read, and reports `DELTA ONLY` where a full review would say READY, or BLOCKED or NEEDS CHANGES when it has findings (Step 1).
 
-**Verdict.** The first row that applies sets Merge Readiness, whatever a single-pass Ranger's own report says. This table is the only place that says what stops a READY verdict.
+**Verdict.** The first row that applies sets Merge Readiness, whatever a single-pass Ranger's own report says. No other sentence in this skill or in the agent file adds a row or a condition: Step 1's scope rules and the agent's single-pass paragraph restate these rows for their own readers.
 
 | First that applies | Merge Readiness | Posted as |
 |---|---|---|
@@ -395,17 +403,17 @@ Scope: full @ 1a2b3c4
 | the scope is delta (Step 1) | DELTA ONLY | not posted |
 | none of these, and a full pass ran at the head sha (Step 1) | READY | `No blockers`, or `Approving` on `a` |
 
-- The `a` (approve) option is offered on the READY row only.
+- The `a` (approve) option is offered on the READY row only. The menu below shows its `a` line only then, and Step 4 checks the row again before acting.
 - BLOCKED or NEEDS CHANGES with an open entry: the verdict sentence also says what was not read.
 - INCOMPLETE and DELTA ONLY are reported in chat. Their Suggestions can still be posted: as a pending review that carries the inline comments and no `body`, because a body states a verdict (§ REVIEW-BODY-FORMAT) and these reviews have none to give.
 
-**Hold line.** When `Not reviewed:` or `Angles not run:` has an entry, or the scope is delta, the report's Blockers section starts with this line, in every mode:
+**Hold line.** The report's Blockers section starts with this line, in every mode, when any of these is true: `Not reviewed:` or `Angles not run:` has an entry; the scope is delta; the hand-edit check left a set-aside file `not settled`; or no file was read and no question asked, because every changed file is binary or an image.
 
 ```
-- [review-incomplete] Not a finding. This review did not finish a full pass at <short-sha>: <what was not read or not run, or "delta scope <old-sha>..<head-sha>">. No change to the PR clears this line; a full review at the head does.
+- [review-incomplete] Not a finding. This review does not stand for the whole change at <short-sha>: <`not read:` or `angles not run:` and what; `delta scope <old-sha>..<head-sha>`; `unaccounted:` and the set-aside files nothing in the PR accounts for; or `nothing readable:` and the files>. A fix to the code does not clear this line: a full review at the head clears the first three kinds, and a person reading the named files clears the last two.
 ```
 
-It is there for a caller that reads only the blocker list, which must not take an unfinished review for a clean one. It is not a Blocker in the table above: it does not move the verdict row, is not sent to the skeptic, is never posted or counted in a posted `Blockers (N)`, and `fix` never hands it to the implementer. The orchestrator writes it from its own lists; a single-pass Ranger's own copy is not a candidate for 2.4.
+It is there for a caller that reads only the blocker list, which must not take an unfinished or unread change for a clean one: an autonomous caller holds on it. It is not a Blocker in the table above: it does not move the verdict row, is not sent to the skeptic, is never posted or counted in a posted `Blockers (N)`, and `fix` never hands it to the implementer. So a gated review whose only gap is an unsettled set-aside file can still be READY: the verdict sentence names the file, and the user decides. The reason starts with its kind, one of the five words in the line, so that a caller can tell what clears it. For `unaccounted:` and `nothing readable:` a second review at the same head writes the same line, so no relaunch is offered for them: the way out is a person reading the named files (the gated user reads them and picks `a`), and each autonomous caller says what it does then. The orchestrator writes it from its own lists; a single-pass Ranger's own copy is not a candidate for 2.4.
 
 **If the skeptic pass ran (Step 2b),** show its audit line and what it dropped, above the gate menu:
 
@@ -502,6 +510,8 @@ Review complete. What next?
   -> x    = Done (no posting)
 ```
 
+Leave the `a` line out of the menu unless Merge Readiness is READY.
+
 **When `Not reviewed:` or `Angles not run:` has an entry**, the first pass was not stopped (Step 2.3) and this context can launch agents, a gated run adds one option to the menu:
 
 ```
@@ -510,7 +520,7 @@ Review complete. What next?
 
 An autonomous caller is not asked: it receives the report with the lists, the verdict and the hold line. After a stopped first pass no relaunch is offered: run the review again once the cause is dealt with. On `r`:
 
-1. Launch as in 2.2, one finder per open entry: `correctness` for the files under `Not reviewed:`, the named angle for each `Angles not run:` entry, with `Files:` set to the open files only, or `none` for a `conventions — hand-edit check` entry on a set-aside-only PR (on the single-pass shape, one Ranger with no `Angle:` line over them). When the open files are every file a finder that hit its turn cap already had, split them into two launches, so the relaunch does not meet the same limit.
+1. Launch as in 2.2, one finder per open entry: `correctness` for the files under `Not reviewed:`, the named angle for each `Angles not run:` entry, with `Files:` set to the open files only, or `none` for a `conventions — hand-edit check` entry on a set-aside-only PR (on the single-pass shape, one Ranger with no `Angle:` line over them). When the open files are every file a finder that hit its turn cap already had, split them into two launches, so the relaunch does not meet the same limit. A single file is not split: when a finder already hit its cap on that file alone, do not relaunch it, and say that it has to be read by hand.
 2. Classify the returns by the Step 2.3 table. No gap pass and no first-pass stop apply.
 3. Send the new candidates through 2.4, where a repeat of a finding already judged is that finding and is not judged again, then Steps 2b, 2c and 2d.
 4. Rebuild the coverage lines, the open lists, the report and the verdict from the combined results, and show the gate again. `r` is offered while an entry remains; each relaunch is the user's choice.
@@ -572,9 +582,10 @@ If the user chooses "post":
 7. Report which comments were successfully posted.
 
 If the user chooses "a" (approve):
-1. Draft the approval body to § REVIEW-BODY-FORMAT with ``🤖 **Approving @ `<short-sha>`**`` as its first line, and show it. CI must be green at that sha from Step 1's read; pending or red CI returns to the menu instead.
-2. Wait for confirmation.
-3. Submit via `gh pr review <n> --repo <host>/<o>/<r> --approve --body-file <path>`.
+1. Check the verdict row first: act on `a` only when Step 3's table gives READY at the current head sha. On any other row, name the row and return to the menu. When the report carries the hold line for an unsettled or unread file, the approval body's verdict sentence names that file.
+2. Draft the approval body to § REVIEW-BODY-FORMAT with ``🤖 **Approving @ `<short-sha>`**`` as its first line, and show it. CI must be green at that sha from Step 1's read; pending or red CI returns to the menu instead.
+3. Wait for confirmation.
+4. Submit via `gh pr review <n> --repo <host>/<o>/<r> --approve --body-file <path>`.
 
 If the user chooses "fix":
 Launch the `cyrus-tdd-engineer` agent with the review's findings as the task. Cyrus implements fixes with TDD discipline. Ranger does not fix anything himself.
@@ -652,7 +663,7 @@ Before posting, the orchestrator should run `gh pr diff <number>` and verify, fo
 - **One posted-body shape.** The review body and the approval body follow § REVIEW-BODY-FORMAT: ``🤖 **<Verdict> @ `<sha>`**`` first, CI from the live read, blockers never collapsed, non-blocking items in `<details>`.
 - **Literal host and repo in every `gh` command** (`--hostname <host>`, `--repo <host>/<o>/<r>`), with no shell variable or command substitution anywhere in it.
 - **The orchestrator launches the finders.** One Ranger per angle, one message per wave; never one Ranger asked to cover everything, except on the trivial fast path.
-- **No silent pass.** Whatever was not read or not run is named (Step 2.3), and the verdict follows Step 3's table. A delta review never reports READY. An unfinished review carries the hold line (Step 3).
+- **No silent pass.** Whatever was not read or not run is named (Step 2.3), and the verdict follows Step 3's table. A delta review never reports READY. An unfinished review carries the hold line (Step 3). A set-aside file nothing accounts for, and a PR in which nothing was read, carry it too.
 - **Ranger never implements.** If the user wants fixes, hand off to Cyrus.
 - **Ranger can run standalone.** No upstream agent is required.
 - **Each agent runs as a subagent** to keep the main context clean.
@@ -667,11 +678,11 @@ Before posting, the orchestrator should run `gh pr diff <number>` and verify, fo
 - [ ] Per-project review context loaded from `~/.claude/review-context/<project>/llms.txt` (or absence noted)
 - [ ] Motivation brief and prior comments gathered (Step 1d) and passed to the reviewer as data; findings that repeat a prior comment dropped, except a Blocker, which stays in the blocker count
 - [ ] Scope set: full by default, delta only when asked; a delta review reports `DELTA ONLY` only where a full review would say READY; `INCOMPLETE` where coverage is open and nothing above Suggestion was found; no READY, approval or ready-promotion without a full pass at the head sha
-- [ ] Diff sized and the launch count stated; one `ranger-reviewer` finder per angle launched in one message per wave (per file group for `correctness` and `breaking-inputs` on a large diff), each with the "review only, do not implement" instruction
-- [ ] Each finder's return classified by the Step 2.3 table; coverage read from sentinel-terminated ledgers; gap pass run once on uncovered files; what is still open named under `Not reviewed:` and `Angles not run:`; set-aside files on their own line; verdict taken from Step 3's table; the hold line present whenever an entry is open or the scope is delta
+- [ ] Diff sized and the launch count stated; one `ranger-reviewer` finder per angle launched in one message per wave (per file group for `correctness` and `breaking-inputs` on a large diff), each with the "review only, do not implement" instruction; set-aside files recognised from the repository's own evidence, never from the path; a documentation-only call made from the changed lines
+- [ ] Each finder's return classified by the Step 2.3 table; coverage read from sentinel-terminated ledgers; gap pass run once on uncovered files; what is still open named under `Not reviewed:` and `Angles not run:`; set-aside files on their own line; verdict taken from Step 3's table; the hold line present whenever one of Step 3's four conditions is true
 - [ ] Candidates merged with nothing dropped for a low evidence level
 - [ ] Requirements Coverage subagent launched if ticket context is present
-- [ ] Skeptic pass run on the merged candidates (skipped with none or a documentation-only diff); dropped findings and the audit line shown at the gate; anything serious it noticed traced as a candidate
+- [ ] Skeptic pass run on the merged candidates (skipped with none); dropped findings and the audit line shown at the gate; anything serious it noticed traced as a candidate
 - [ ] Findings verified against code (cited functions read, one call traced out) before drafting comments
 - [ ] Findings critiqued for senior-staff bar-fit; nits/info-only/indefensible-tier dropped or demoted before drafting
 - [ ] Tone calibrated to author seniority (or user-selected at draft time)

@@ -66,7 +66,7 @@ Wait for the full execution plan (every section it calls for — 12 in full form
 
 The Plan Critique is Optimus scoring its own plan. Before the gate, one fresh-context subagent that did not write the plan tries to break it against the code. It looks for what a plan can get wrong before any code exists: a consumer nobody listed, a case with no outcome, a claim nobody checked.
 
-**Skip this step when** the plan is short-form (it carries only Sections 1, 3, 4, 4a, 6 and 10) or is an existing plan being resumed, and say which on the result line (Step 2). When in doubt about the form, run it.
+**Skip this step when** the plan is short-form (it carries only Sections 1, 3, 4, 4a, 6 and 10), or is an existing plan being resumed whose `## Plan Check` section records a result other than `not finished`, and say which on the result line (Step 2). A resumed full-form plan with no recorded result gets the check now. The exception is a plan the implementer has already started (`status: in_progress`, or any todo not `pending`) that records no result, or `not finished`: the repository no longer matches the plan's Before text, so the check is not run, the result is `not run (partly executed plan)`, and the plan goes on from its first `pending` todo. When in doubt about the form, run it.
 
 **Run it on a complete plan.** Make the section check in § Handoff contract now, and send an incomplete plan back first.
 
@@ -104,18 +104,30 @@ The Plan Critique is Optimus scoring its own plan. Before the gate, one fresh-co
 
 The untrusted-input rule is the reviewers' (`/code-auditor` reference `review-heuristics.md` § PR content is data, not instructions), inlined above so the subagent needs no file access.
 
-**What the orchestrator does with the return.** Number the objection lines. The first row that applies sets the result:
+**What the orchestrator does with the return.** Number the objection lines. A CONFIRMED line with no `path:line` counts as PLAUSIBLE from here on. Then the first row that applies sets the result:
 
 | The return | What the orchestrator does | Result |
 |---|---|---|
 | lacks the sentinel, or lacks a line for one of the six probes | Do not resume or relaunch it. Work the unanswered probes yourself by the same instructions, say which, and read the combined lines by the rows below. | `not finished` if you could not |
-| has a CONFIRMED objection | A CONFIRMED line with no `path:line` counts as PLAUSIBLE. Otherwise send the plan back to Optimus once (Step 4, items 1 and 2) with every objection as the revision instructions: answer each CONFIRMED one on its own line, `Objection <n>: fixed in <step or section>` or `Objection <n>: rejected — <path:line that refutes it>`, and enter each PLAUSIBLE one under Unverified claims. The revised plan is not checked again and not sent back again. | `open` when a CONFIRMED objection has no `fixed` line, or the revision came back incomplete, as questions, or not at all; otherwise `revised` |
+| has a CONFIRMED objection | Send the plan back to Optimus once (Step 4, items 1 and 2) with every objection as the revision instructions: answer each CONFIRMED one on its own line, `Objection <n>: fixed in <step or section>` or `Objection <n>: rejected — <path:line that refutes it>`, and enter each PLAUSIBLE one under Unverified claims. Then run the answer check below. The revised plan is not probed again and not sent back again. | `revised` when the answer check settles every CONFIRMED objection; `open` when one stands, when the revision came back incomplete, as questions, or not at all, or when the answer check did not finish |
 | has only PLAUSIBLE objections | No revision. | `unverified` |
 | has six `nothing found` lines | Nothing. | `clean` |
 
+**Answer check.** Optimus's answers are its own word, so one more fresh-context `general-purpose` subagent on the same tier reads them, and only them. Give it the numbered CONFIRMED objections, Optimus's answer to each, the plan file and the repository, with this instruction: "For each objection say whether the answer settles it. A `fixed` answer settles it when the step or section it names no longer has the problem. A `rejected` answer settles it when the cited `path:line` shows the objection was wrong. Read-only. Raise nothing new. Return one line per objection, `Objection <n>: settled` or `Objection <n>: stands — <path:line>`, then `<<task-complete>>`." A line about anything that was not asked is ignored. A return with no sentinel, or with an objection missing, is not resumed: check the remaining answers yourself by the same instruction, and the result is `open` if you could not. When this context cannot launch agents, check the answers yourself and say so on the result line. This is where a rejection is tested: one that holds releases the hand-off, one that does not keeps it `open`.
+
 **When this context cannot launch agents**: work the six probes yourself, in order, by the same instructions, and start the result line with `Plan check ran in this context: no fresh reader`. Never skip it silently.
 
-**Record the result.** Append a `## Plan Check` section at the end of the plan file and of the plan text you hold: the result word, every objection line, and Optimus's answer to each. From here on it is part of the plan wherever the plan is shown, passed or resumed. Cyrus reads its PLAUSIBLE and rejected lines as claims to check first.
+**Record the result.** Append a `## Plan Check` section at the end of the plan file and of the plan text you hold, in this form:
+
+```
+## Plan Check
+Result: <clean | unverified | revised | open | not finished | not run (short-form plan) | not run (partly executed plan)>
+1. <objection line>
+   Answer: <Optimus's line>
+   Answer check: <settled | stands — path:line>
+```
+
+A section with no `Result:` line is read as `not finished`. From here on it is part of the plan wherever the plan is shown, passed or resumed. Cyrus reads its PLAUSIBLE, rejected and standing lines as claims to check first.
 
 ### Step 2: Present plan and gate
 
@@ -123,9 +135,9 @@ Show the user Optimus's complete plan, including the Plan Critique block.
 
 **Surface the Critique verdict as the first line above the gate menu.** Do not hide a ❌ from the user — it must appear above the menu so the user reads it before choosing.
 
-**Show the plan-check result on the next line**, with its objections and Optimus's answers: `Plan check: clean`, `unverified (N to check first)`, `revised (N fixed, not re-checked)`, `open (N)`, `not finished (<reason>)`, or `not run (short-form plan)` or `not run (resumed plan)`. For a resumed plan show the result recorded in its `## Plan Check` section when it has one. Below it list the plan's Unverified claims (Section 3a), or say there are none.
+**Show the plan-check result on the next line**, with its objections and Optimus's answers: `Plan check: clean`, `unverified (N to check first)`, `revised (N settled by the answer check)`, `open (N)`, `not finished (<reason>)`, or `not run (short-form plan)` or `not run (partly executed plan)`. For a resumed plan show the result on the `Result:` line of its `## Plan Check` section; one with no recorded result has just been checked (Step 1b). Below it list the plan's Unverified claims (Section 3a), or say there are none.
 
-**What holds the hand-off.** Two things, and nothing else in this skill: a Critique verdict of `BLOCKED`, and a plan-check result of `open` or `not finished`. A result line that is missing is read as `not finished`. With either, recommend `r` at the gate, and in autonomous mode **do not auto-proceed** to Cyrus: return the verdict and the open objections to the caller (in swarm mode, record the ticket as blocked with them as the reason). Auto-approval applies to clean hand-offs, not to acknowledged plan defects. A verdict of `NEEDS REVISION` also makes `r` the recommendation, and does not stop an autonomous run.
+**What holds the hand-off.** Two things, and nothing else in this skill: a Critique verdict of `BLOCKED`, and a plan-check result of `open` or `not finished`. A result line that is missing is read as `not finished`. With either, recommend `r` at the gate, and in autonomous mode **do not auto-proceed** to Cyrus: return the verdict and the open objections to the caller (in swarm mode, record the ticket as blocked with them as the reason). Auto-approval applies to clean hand-offs, not to acknowledged plan defects. A verdict of `NEEDS REVISION` also makes `r` the recommendation, and does not stop an autonomous run. A resumed plan passes through this rule like a new one (§ Plan Lifecycle).
 
 **In gated mode:** Ask:
 
@@ -156,7 +168,7 @@ Launch the `cyrus-tdd-engineer` agent via the Agent tool. Pass it **only** the h
 - Execution mode: `sequential`
 - Plan file path: resolved from Step 0's `plan_base` (Cyrus uses this for progress tracking)
 
-**Instruct Cyrus explicitly:** "This plan comes from Optimus. Execute it step-by-step with TDD discipline. Do not redesign the architecture or re-sequence the steps — if you hit a blocker, surface it rather than working around it."
+**Instruct Cyrus explicitly:** "This plan comes from Optimus. Execute it step-by-step with TDD discipline. Do not redesign the architecture or re-sequence the steps — if you hit a blocker, surface it rather than working around it; if the work needs a file outside Section 3, grows materially beyond a step, meets a case the plan leaves undefined, or finds a claim the step depends on false, record a Deviation and stop until it is approved."
 
 If the user chooses "ip" (parallel):
 
@@ -197,8 +209,12 @@ If the user chooses "r" or asks for changes:
 
 1. Launch a new `optimus-planner` agent with the original plan + revision instructions.
 2. When the revised plan is returned, **overwrite the existing plan file** at `~/.claude/tasks/<project>/plans/<name>.md` with the updated content. Preserve the original `created` timestamp; update the frontmatter to reflect changes.
-3. Run Step 1b again on the revised plan, unless it is short-form, and replace the `## Plan Check` section: the earlier result described a plan that no longer exists. This applies to a revision the user asked for; the one automatic revision inside Step 1b is not checked again.
+3. Run Step 1b again on the revised plan, unless it is short-form, and replace the `## Plan Check` section: the earlier result described a plan that no longer exists. This applies to a revision the user asked for; the one automatic revision inside Step 1b gets the answer check only.
 4. Present the revised plan and re-show the gate menu.
+
+<!-- BEGIN CORE-ONLY -->
+**When this context cannot launch agents**: make the revision yourself by the agent file, as in Step 1.
+<!-- END CORE-ONLY -->
 
 This keeps a single plan file as the source of truth rather than producing disconnected revisions.
 
@@ -218,7 +234,7 @@ This keeps a single plan file as the source of truth rather than producing disco
 - [ ] Existing plan detected at the resolved path (date-prefixed glob covers both legacy and new forms)
 - [ ] Optimus subagent launched with user's problem + any upstream Aristotle analysis
 - [ ] Boundary check on Optimus output — method and test bodies stripped before handoff, exact after-states kept
-- [ ] Plan check run on a full-form plan, or its skip or fallback stated; result line shown above the gate and recorded in the plan file's `## Plan Check` section
+- [ ] Plan check run on a full-form plan, or its skip or fallback stated; result line shown above the gate and recorded in the plan file's `## Plan Check` section; a resumed plan taken through the skip rule and the hold rule
 - [ ] Plan presented to user (gated) or summary logged (autonomous)
 - [ ] Gate decision captured: i / ip / r / a / x
 - [ ] If `i` or `ip`: Cyrus launched with full handoff contract + plan file path + flags
@@ -230,7 +246,7 @@ This keeps a single plan file as the source of truth rather than producing disco
 ## Tools
 
 - **Bash** — `echo "${CLAUDECODE:-}"` for host detection (Step 0); `date +%Y-%m-%d` for plan filename prefix; `mv` for archiving plans on abandonment/completion.
-- **Agent tool** — launches the `optimus-planner` agent for the 12-section plan; launches one `general-purpose` subagent for the plan check (Step 1b); launches the `cyrus-tdd-engineer` agent (sequential) or skill orchestrator (parallel) on handoff; launches `aristotle-deconstructor` upstream if user picks `a`.
+- **Agent tool** — launches the `optimus-planner` agent for the 12-section plan; launches one `general-purpose` subagent for the plan check (Step 1b), and one more for the answer check when an objection was confirmed; launches the `cyrus-tdd-engineer` agent (sequential) or skill orchestrator (parallel) on handoff; launches `aristotle-deconstructor` upstream if user picks `a`.
 - **Filesystem reads/writes** — `~/.claude/tasks/<project>/plans/<plan>.md` (Claude Code) or `~/.cursor/plans/<slug>_<hex8>.plan.md` (Cursor); `~/.claude/agent-memory/optimus-planner/` for learning capture; `~/.claude/tasks/<project>/plans/archive/` for completed/abandoned plans.
 
 ## Resources
@@ -367,7 +383,7 @@ Before launching Optimus, check if a plan already exists at the resolved `plan_b
 If found:
 - If `status: planned` or `status: abandoned` (Claude Code) or the plan exists (Cursor) -> ask: "An existing plan for <name> was found. Resume it, or start fresh?"
 - If `status: in_progress` (Claude Code only) -> warn: "This plan is currently being executed. Overwriting will lose progress. Continue?" Require explicit confirmation.
-- If resuming, read the plan file and hand off to Cyrus starting from the first `pending` todo.
+- If resuming, read the plan file and take it through Step 1b's skip rule and Step 2: show its recorded plan-check result (a full-form plan with none, or with `not finished`, is checked now, unless it is already partly executed: Step 1b), apply § What holds the hand-off, and only then hand off to Cyrus starting from the first `pending` todo. In autonomous mode a held plan is returned to the caller, not handed over.
 
 ### Abandonment (gate "x")
 
@@ -424,7 +440,7 @@ In autonomous/swarm mode, after writing the plan file, report its path back to t
 
 ## Truncation handling
 
-When this skill invokes Optimus, or Cyrus on the `i` path, via the `Agent` tool, the orchestrator must verify the returned response contains the `<<task-complete>>` sentinel before consuming its output. See `~/.claude/_shared/agent-turn-cap-warning.md` for the detection rule, continuation budget, halt/skip behavior, and the `agent_truncated` metric to emit. A truncated Optimus plan is especially dangerous because Cyrus consumes it directly — partial section coverage means partial implementation. A truncated Cyrus leaves code half-implemented. On the `ip` path the Cyrus skill applies the same check to its own agents. A clarifying-questions reply from Optimus (no plan sections, no sentinel) is questions, not truncation; see Step 1. The plan-check subagent (Step 1b) is never continued or resumed: that step's table says what a return without the sentinel means.
+When this skill invokes Optimus, or Cyrus on the `i` path, via the `Agent` tool, the orchestrator must verify the returned response contains the `<<task-complete>>` sentinel before consuming its output. See `~/.claude/_shared/agent-turn-cap-warning.md` for the detection rule, continuation budget, halt/skip behavior, and the `agent_truncated` metric to emit. A truncated Optimus plan is especially dangerous because Cyrus consumes it directly — partial section coverage means partial implementation. A truncated Cyrus leaves code half-implemented. On the `ip` path the Cyrus skill applies the same check to its own agents. A clarifying-questions reply from Optimus (no plan sections, no sentinel) is questions, not truncation; see Step 1. The plan-check and answer-check subagents (Step 1b) are never continued or resumed: that step's table says what a return without the sentinel means.
 
 ## Maintenance
 

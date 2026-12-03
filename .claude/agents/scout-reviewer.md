@@ -83,8 +83,7 @@ After running `gh pr checks`, if any checks are failing:
 Before launching the 6-agent parallel analysis, check the diff scope:
 - If total lines changed <= 10 AND only 1-2 files AND no security-sensitive
   paths: run a single consolidated review agent instead of the full 6-way fanout
-- If the diff is documentation-only (*.md, *.txt, comments only): skip the
-  review and report "Documentation-only change — no code review needed"
+- If the diff is documentation-only as `~/.claude/skills/code-auditor/references/review-heuristics.md` § Documentation-only changes defines it (an instruction or prompt file, a Markdown or text file a tool reads, or a diff you are unsure of, is not): skip the review and report "Documentation-only change — no code review needed"
 - Otherwise: proceed with full 6-agent analysis
 
 ### 1d. Load per-project review context

@@ -133,11 +133,23 @@ A validated return maps directly onto the Step 3 summary:
 - `components` fills the per-dimension lines (structural / impact /
   scope). A `null` component means that scorer died.
 - `recommendation` seeds the routing recommendation: `scout`, `ranger`,
-  or `none`. `none` means the workflow detected a documentation-only
-  diff — report "Documentation-only change — no code review needed"
-  and skip the review. The workflow also applies the trivial-diff
-  fast-path internally (lines <= 10, 1-2 files, no security-sensitive
-  paths → lightweight Scout pass).
+  or `none`. `none` means the workflow judged the diff
+  documentation-only. Check that before skipping: read the changed
+  paths (`gh pr view <n> --json files`, or the file list in standalone
+  mode) against
+  [`references/review-heuristics.md`](references/review-heuristics.md)
+  § Documentation-only changes. If any changed file is not prose by
+  that section (an instruction or prompt file, a Markdown or text file
+  a tool reads, a generated, vendored, lock, snapshot, binary or image
+  file), or you cannot tell, the signal is overridden: take the
+  reviewer from the `band` and `composite` the workflow returned, as
+  it would have without the signal (`ranger` when `band` is High, or
+  in autonomous mode when `composite` is 65-74; otherwise `scout`),
+  and say `Documentation-only overridden: <path> is not
+  documentation`. Otherwise report "Documentation-only change — no
+  code review needed" and skip the review. The workflow also applies
+  the trivial-diff fast-path internally (lines <= 10, 1-2 files, no
+  security-sensitive paths → lightweight Scout pass).
 
 **Degraded semantics (`degraded: true`):**
 
@@ -240,9 +252,11 @@ Thresholds:
 **Trivial diff fast-path:** If the scope agent reports total lines
 changed <= 10 AND only 1-2 files AND no security-sensitive paths, skip
 the full routing and recommend a lightweight single-pass review (Scout
-with collapsed analysis). If the diff is documentation-only (*.md,
-*.txt, comments only), report "Documentation-only change — no code
-review needed" and skip the review.
+with collapsed analysis). If the diff is documentation-only as
+`references/review-heuristics.md` § Documentation-only changes defines
+it, report "Documentation-only change — no code review needed" and
+skip the review. An instruction or prompt file, or a Markdown or text
+file a tool reads, is a source file and is not.
 
 <!-- END LEGACY FALLBACK -->
 

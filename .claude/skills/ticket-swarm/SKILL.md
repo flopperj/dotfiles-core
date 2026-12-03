@@ -368,7 +368,7 @@ Launch one `cyrus-tdd-engineer` subagent per ticket. Pass:
 - `ticket_complexity: simple`
 
 **Medium tickets (Optimus -> Cyrus):**
-Launch one `optimus-planner` subagent per ticket. Pass:
+Run the `/optimus-planner` skill once per ticket, inside that ticket's pipeline (the skill, not a bare `optimus-planner` agent launch: the skill runs the plan check and applies the hold rule). Pass:
 - The enriched ticket brief as the problem statement
 - Jira ticket key
 - Branch name
@@ -397,7 +397,9 @@ The best attempt is selected based on:
 1. All tests pass (hard requirement)
 2. Fewer files changed (prefer minimal fix)
 3. Higher test coverage
-4. Cleaner Ranger review (fewer issues flagged)
+4. Cleaner Ranger review (fewer issues flagged). An attempt whose review did
+   not finish is never ranked above one whose review finished, whatever its
+   count.
 
 **Note:** Complex tickets use Ranger (Opus) for review instead of Scout.
 The `ticket_complexity: complex` flag is passed through to Cyrus, which
@@ -499,6 +501,9 @@ When both attempts complete:
 1. Run Ranger review on each attempt's branch (complex tickets always use
    Ranger for staff-level analysis).
 2. Compare: test results, files changed, Ranger findings, merge readiness.
+   An attempt whose review is `INCOMPLETE`, or carries a `[review-incomplete]`
+   entry, is shown as `review unfinished` and is not recommended over one
+   with a finished review.
 3. Recommend the better attempt. Present comparison:
    ```
    PROJ-1015: Best-of-2 complete (reviewed by Ranger)
@@ -525,6 +530,16 @@ For each completed pipeline:
    Ranger for complex — triggered by Cyrus completion in autonomous mode).
 2. If the reviewer passes (no blocking issues): the ticket is **approved** for PR creation.
 3. If the reviewer finds blocking issues: the ticket is **held** for resolution.
+4. If the review did not finish (the pipeline reported
+   `review_result: unfinished`, or the report's Blockers section starts with
+   a `[review-incomplete]` entry): the ticket is **held as unfinished**. It is
+   not a blocking issue and no code change clears it, so `fix N` is not
+   offered for it. When the reason starts `not read:`, `angles not run:` or
+   `delta scope`, offer `review N` (run the review again from this session,
+   where finders can launch) and `skip N`. When it starts `unaccounted:` or
+   `nothing readable:`, a second review writes the same line: offer
+   `accept N` (the user has read the named files; the ticket goes on to PR
+   creation with those files named in its summary) and `skip N`.
 
 **In autonomous mode:** Auto-create draft PRs for all approved tickets (reviewer
 passed with no blocking issues). Do NOT wait for user input on approved tickets.
@@ -696,7 +711,7 @@ If emit fails, log and continue.
   Gate 2: PR creation (which PRs to submit). Everything between auto-chains.
 - **Autonomous mode relaxes Gate 2.** When `execution_mode: autonomous`,
   auto-create draft PRs for tickets where the reviewer passed with no
-  blocking issues. Only gate on tickets with blocking reviewer findings.
+  blocking issues. Only gate on tickets with blocking reviewer findings or an unfinished review.
   Always show the summary of what was created after the fact.
 - **Best-of-N selection is a third mini-gate** for complex tickets only.
   The user picks which attempt wins.

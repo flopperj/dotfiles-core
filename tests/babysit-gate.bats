@@ -1369,12 +1369,64 @@ JSON
 
 @test "FAIL-OPEN merge-gate: review_complete non-boolean => HOLD" {
     local v pr
-    for v in '"yes"' '"TRUE"' '1' 'null'; do
+    for v in '"true"' '"yes"' '"TRUE"' '1' 'null'; do
         pr="$(_pr_clean_own | jq ".review_complete = $v")"
         run "$GATE" merge-gate --pr "$pr"
         [ "$status" -eq 0 ]
         [ "$output" = "HOLD:review-incomplete" ] || { echo "review_complete=$v: $output"; return 1; }
     done
+}
+
+@test "FAIL-OPEN merge-gate: review_valid_for_head non-boolean => HOLD" {
+    local v pr
+    for v in '"true"' '"yes"' '1' 'null'; do
+        pr="$(_pr_clean_own | jq ".review_valid_for_head = $v")"
+        run "$GATE" merge-gate --pr "$pr"
+        [ "$status" -eq 0 ]
+        [ "$output" = "HOLD:stale-review-sha" ] || { echo "review_valid_for_head=$v: $output"; return 1; }
+    done
+}
+
+@test "blast-radius: a string in an authorship field is not authorship" {
+    local pr
+    pr="$(_pr_clean_own | jq '.authored_by_me = "true" | .explicitly_named = false')"
+    run "$GATE" blast-radius --pr "$pr" --flags "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "high:foreign-author" ] || { echo "authored_by_me string: $output"; return 1; }
+    pr="$(_pr_clean_own | jq '.authored_by_me = false | .explicitly_named = "true"')"
+    run "$GATE" blast-radius --pr "$pr" --flags "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "high:foreign-author" ] || { echo "explicitly_named string: $output"; return 1; }
+}
+
+@test "FAIL-OPEN gate: a hold-direction fact that is neither true nor false holds" {
+    local v pr
+    for v in 1 '"yes"' '"TRUE"'; do
+        pr="$(_pr_clean_own | jq ".draft = $v")"
+        run "$GATE" merge-gate --pr "$pr"
+        [ "$output" = "HOLD:draft" ] || { echo "draft=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_changes_requested = $v")"
+        run "$GATE" merge-gate --pr "$pr"
+        [ "$output" = "HOLD:human-changes-requested" ] || { echo "human_changes_requested=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_review_in_flight = $v")"
+        run "$GATE" defer? --pr "$pr"
+        [ "$output" = "HOLD:human-engaged:review-in-flight" ] || { echo "human_review_in_flight=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_thread_reply = $v")"
+        run "$GATE" defer? --pr "$pr"
+        [ "$output" = "HOLD:human-engaged:thread-reply" ] || { echo "human_thread_reply=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_approval_exists = $v")"
+        run "$GATE" defer? --pr "$pr"
+        [ "$output" = "HOLD:human-engaged:approval-exists" ] || { echo "human_approval_exists=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_claim_reaction = $v")"
+        run "$GATE" defer? --pr "$pr"
+        [ "$output" = "HOLD:human-engaged:claim-reaction" ] || { echo "human_claim_reaction=$v: $output"; return 1; }
+    done
+    run "$GATE" merge-gate --pr "$(_pr_clean_own)"
+    [ "$output" = "ALLOW" ] || return 1
+    run "$GATE" merge-gate --pr "$(_pr_clean_own | jq 'del(.draft)')"
+    [ "$output" = "ALLOW" ] || return 1
+    run "$GATE" defer? --pr "$(_pr_clean_own)"
+    [ "$output" = "PROCEED" ]
 }
 
 @test "approve: HOLD:not-clean-review-incomplete" {

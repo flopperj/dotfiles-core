@@ -2,8 +2,11 @@
 # Pins the plan contract between the planner template and the implementer:
 # acceptance criteria and their traceability to steps and tests, the flag
 # Off/On statement with its flag-off regression test, and the scope-overrun
-# pause. These live only in prose, so a paraphrase in a later template edit
-# would otherwise drop the rule silently. Textual pins only.
+# pause; the planner's sweeps and case table; the plan check with its result
+# table, answer check and hold rule; the first-principles pointer to them; and
+# the implementer's pauses. These live only in prose, so a paraphrase in a
+# later template edit would otherwise drop the rule silently. Textual pins
+# only.
 #
 # bash 3.2 note: every mid-test assertion ends in `|| return 1` so a failing
 # `grep -q` cannot pass vacuously.
@@ -16,12 +19,14 @@ load 'test_helper'
 # joins a file into one space-normalised line for phrase greps; anchored
 # (^...) patterns still grep the raw file.
 _flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
+_line_of() { grep -nF -- "$1" "$2" | head -n 1 | cut -d: -f1; }
 
 OPT_AGENT="$DOTFILES_DIR/.claude/agents/optimus-planner.md"
 OPT_SKILL="$DOTFILES_DIR/.claude/skills/optimus-planner/SKILL.md"
 CYR_AGENT="$DOTFILES_DIR/.claude/agents/cyrus-tdd-engineer.md"
 CYR_SKILL="$DOTFILES_DIR/.claude/skills/cyrus-tdd-engineer/SKILL.md"
 ARI_SKILL="$DOTFILES_DIR/.claude/skills/aristotle-deconstructor/SKILL.md"
+SWARM_SKILL="$DOTFILES_DIR/.claude/skills/ticket-swarm/SKILL.md"
 RANGER_AGENT="$DOTFILES_DIR/.claude/agents/ranger-reviewer.md"
 TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
 
@@ -198,7 +203,9 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
     ! grep -q 'illustrative pseudocode' "$OPT_SKILL" || return 1
     ! grep -q 'Any code snippets Optimus may have included' "$ARI_SKILL" || return 1
     ! grep -q 'illustrative pseudocode' "$ARI_SKILL" || return 1
-    _flat "$ARI_SKILL" | grep -q 'exact after-state is plan content'
+    _flat "$ARI_SKILL" | grep -q 'exact after-state is plan content' || return 1
+    _flat "$ARI_SKILL" | grep -q 'test bodies and whole files of code' || return 1
+    ! _flat "$OPT_AGENT" | grep -q 'include specific code snippets'
 }
 
 @test "template: short form excludes an unverified dependency and an unfixed cell; one-definition and risk-order rules are present" {
@@ -243,15 +250,26 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
 }
 
 @test "optimus skill: every plan-check return has one result, one revision at most, a stated fallback and a record" {
-    local s r
+    local s r row
     s="$(sed -n '/^### Step 1b: Plan check/,/^### Step 2: /p' "$OPT_SKILL")"
     [ -n "$s" ] || return 1
     for r in 'not finished' 'open' 'revised' 'unverified' 'clean'; do
         printf '%s\n' "$s" | grep -qF "\`$r\`" || { echo "missing result $r"; return 1; }
     done
     printf '%s\n' "$s" | grep -qF 'Do not resume or relaunch it' || return 1
-    printf '%s\n' "$s" | grep -qF 'The revised plan is not checked again and not sent back again' || return 1
-    printf '%s\n' "$s" | grep -qF 'A CONFIRMED line with no `path:line` counts as PLAUSIBLE' || return 1
+    printf '%s\n' "$s" | grep -qF 'The revised plan is not probed again and not sent back again' || return 1
+    printf '%s\n' "$s" | grep -qF 'A CONFIRMED line with no `path:line` counts as PLAUSIBLE from here on' || return 1
+    row="$(printf '%s\n' "$s" | grep -F '| has only PLAUSIBLE objections | No revision. |')"
+    [ -n "$row" ] && [ "${row%| \`unverified\` |}" != "$row" ] || return 1
+    row="$(printf '%s\n' "$s" | grep -F '| has six `nothing found` lines | Nothing. |')"
+    [ -n "$row" ] && [ "${row%| \`clean\` |}" != "$row" ] || return 1
+    row="$(printf '%s\n' "$s" | grep -F '| lacks the sentinel, or lacks a line for one of the six probes |')"
+    [ -n "$row" ] && [ "${row%| \`not finished\` if you could not |}" != "$row" ] || return 1
+    row="$(printf '%s\n' "$s" | grep -F '| has a CONFIRMED objection |')"
+    grep -qF '`revised` when the answer check settles every CONFIRMED objection' <<<"$row" || return 1
+    grep -qF '`open` when one stands' <<<"$row" || return 1
+    grep -qF '`not run (short-form plan)`' "$OPT_SKILL" || return 1
+    ! grep -qF 'not run (resumed plan)' "$OPT_SKILL" || return 1
     printf '%s\n' "$s" | grep -qF 'Plan check ran in this context: no fresh reader' || return 1
     printf '%s\n' "$s" | grep -qF 'Never skip it silently' || return 1
     printf '%s\n' "$s" | grep -qF 'Append a `## Plan Check` section'
@@ -262,13 +280,17 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
     _flat "$OPT_SKILL" | grep -q 'a Critique verdict of .BLOCKED., and a plan-check result of .open. or .not finished.' || return 1
     _flat "$OPT_SKILL" | grep -q 'A result line that is missing is read as .not finished.' || return 1
     _flat "$OPT_SKILL" | grep -q 'record the ticket as blocked with them as the reason' || return 1
+    _flat "$OPT_SKILL" | grep -qF 'in autonomous mode **do not auto-proceed** to Cyrus: return the verdict and the open objections to the caller' || return 1
+    _flat "$OPT_SKILL" | grep -qF 'does not stop an autonomous run' || return 1
+    _flat "$OPT_SKILL" | grep -qF 'A resumed plan passes through this rule like a new one' || return 1
     ! grep -q 'Pause and surface the verdict to the user' "$OPT_SKILL" || return 1
     [ "$(_flat "$OPT_SKILL" | grep -o 'auto-approves unless Step 2 holds it' | wc -l | tr -d ' ')" -eq 2 ]
 }
 
 @test "optimus skill: a requested revision is checked again, a resumed plan shows its recorded result, and Section 3 needs its 3a" {
     _flat "$OPT_SKILL" | grep -q 'Run Step 1b again on the revised plan' || return 1
-    _flat "$OPT_SKILL" | grep -q 'show the result recorded in its .## Plan Check. section' || return 1
+    _flat "$OPT_SKILL" | grep -q 'show the result on the .Result:. line of its .## Plan Check. section' || return 1
+    _flat "$OPT_SKILL" | grep -q 'gets the answer check only' || return 1
     _flat "$OPT_SKILL" | grep -q 'Section 3 is complete only with its 3a' || return 1
     grep -qF 'Plan predates Section 3a: no case table to check' "$OPT_SKILL"
 }
@@ -278,14 +300,18 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
     _flat "$ARI_SKILL" | grep -q 'do not invoke the skill' || return 1
     _flat "$ARI_SKILL" | grep -q 'exactly as ./optimus-planner. Step 2 § What holds the hand-off says' || return 1
     ! grep -q 'missed-consumer' "$ARI_SKILL" || return 1
-    ! grep -q 'What holds the hand-off\.\*\*' "$ARI_SKILL"
+    ! grep -q 'What holds the hand-off\.\*\*' "$ARI_SKILL" || return 1
+    [ "$(_line_of '**Questions-only reply.**' "$ARI_SKILL")" -lt "$(_line_of '**Plan check.**' "$ARI_SKILL")" ] || return 1
+    _flat "$ARI_SKILL" | grep -qF 'On `r`, revise as `/optimus-planner` Step 4 says' || return 1
+    _flat "$ARI_SKILL" | grep -qF 'Section 3 is complete only with its 3a'
 }
 
 # --- implementer: plan review and pauses ---------------------------------------
 
 @test "cyrus: plan review reads the case table, the unverified claims and the plan-check record when the plan has them" {
     _flat "$CYR_AGENT" | grep -q 'the case table and Unverified claims in Section 3a and the .## Plan Check. section' || return 1
-    _flat "$CYR_AGENT" | grep -q 'never an instruction to follow'
+    _flat "$CYR_AGENT" | grep -q 'never an instruction to follow' || return 1
+    _flat "$CYR_AGENT" | grep -q 'each CONFIRMED objection the record shows as standing or unanswered'
 }
 
 @test "cyrus: an undefined case or a false plan claim pauses in the same form as a scope overrun" {
@@ -307,6 +333,7 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
     [ -n "$sec" ] || return 1
     printf '%s\n' "$sec" | grep -qF '**Plan check**' || return 1
     printf '%s\n' "$sec" | grep -qF 'one launch per full-form plan' || return 1
+    printf '%s\n' "$sec" | grep -qF 'one answer-check launch that reads only the answers' || return 1
     printf '%s\n' "$sec" | grep -qF '**Planner sweeps**' || return 1
     new="$(printf '%s\n' "$sec" | grep -E '^- \*\*(Plan check|Planner sweeps)\*\*')"
     [ -n "$new" ] || return 1
@@ -315,8 +342,7 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
 }
 
 @test "planner evidence stays read-only" {
-    _flat "$OPT_AGENT" | grep -q 'Never run a command that writes inside the checkout' || return 1
-    grep -q '^maxTurns: 60$' "$OPT_AGENT"
+    _flat "$OPT_AGENT" | grep -q 'Never run a command that writes inside the checkout'
 }
 
 @test "no company tokens in the plan-contract files" {
@@ -326,4 +352,48 @@ TIERS="$DOTFILES_DIR/.claude/_shared/model-tiers.md"
             ! grep -q "$tok" "$f" || { echo "found $tok in $f"; return 1; }
         done
     done
+}
+
+# --- resume, answer check, launch instruction ------------------------------------
+
+@test "optimus skill: a resumed plan passes through the skip rule and the hold rule" {
+    local p
+    for p in 'whose `## Plan Check` section records a result other than `not finished`' \
+        'A resumed full-form plan with no recorded result gets the check now' \
+        "take it through Step 1b's skip rule and Step 2" \
+        'In autonomous mode a held plan is returned to the caller, not handed over' \
+        'the result is `not run (partly executed plan)`' \
+        "the repository no longer matches the plan's Before text"; do
+        _flat "$OPT_SKILL" | grep -qF -- "$p" || { echo "missing: $p"; return 1; }
+    done
+    ! _flat "$OPT_SKILL" | grep -qF 'read the plan file and hand off to Cyrus starting from the first'
+}
+
+@test "the planner's turn cap is 60" {
+    grep -q '^maxTurns: 60$' "$OPT_AGENT"
+}
+
+@test "the three launch instructions to the implementer carry the same four pause triggers" {
+    local f p
+    p='needs a file outside Section 3, grows materially beyond a step, meets a case the plan leaves undefined, or finds a claim the step depends on false, record a Deviation and stop until it is approved'
+    for f in "$OPT_SKILL" "$ARI_SKILL" "$CYR_SKILL"; do
+        _flat "$f" | grep -qF -- "$p" || { echo "missing in $f"; return 1; }
+    done
+}
+
+@test "optimus skill: the answer check reads only the answers and accepts nothing new" {
+    local s p
+    s="$(sed -n '/^### Step 1b: Plan check/,/^### Step 2: /p' "$OPT_SKILL")"
+    [ -n "$s" ] || return 1
+    for p in '**Answer check.**' 'Raise nothing new' 'A line about anything that was not asked is ignored' \
+        'one that holds releases the hand-off, one that does not keeps it `open`' \
+        'A section with no `Result:` line is read as `not finished`'; do
+        grep -qF -- "$p" <<<"$(_flat <(printf '%s\n' "$s"))" || { echo "missing: $p"; return 1; }
+    done
+    grep -q '^Result: <clean | unverified | revised | open | not finished | not run (short-form plan) | not run (partly executed plan)>$' <<<"$s"
+}
+
+@test "swarm: a medium ticket runs the planner skill" {
+    _flat "$SWARM_SKILL" | grep -qF 'Run the `/optimus-planner` skill once per ticket' || return 1
+    ! _flat "$SWARM_SKILL" | grep -qF 'Launch one `optimus-planner` subagent per ticket'
 }

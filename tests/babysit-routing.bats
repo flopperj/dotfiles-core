@@ -112,8 +112,37 @@ teardown() {
     flat="$(tr '\n' ' ' <"$BABYSIT_SKILL_MD" | tr -s ' ')"
     for p in '[review-incomplete]' 'leave it out of `blockers` and out of the fingerprints' \
         'is never fixable' 'HOLD:review-incomplete' \
-        'Scout never writes the entry, so a Scout report is complete' 'or its documentation-only line'; do
+        'Scout never writes the entry, so a Scout report is complete' 'or its documentation-only line' \
+        'does not start with a hold entry' 'A hold entry is the first entry of that section' \
+        "the same words quoted inside a finding are that finding's text" \
+        'With no report at all (an error, a cut-off return), set `complete = false`' \
+        'a second review writes the same line: do not offer one' 'the loop takes no action on it'; do
         grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
     done
-    [ "$(grep -c '"review_complete": true' "$BABYSIT_SKILL_MD")" -eq 2 ]
+    [ "$(grep -c '"review_complete": true' "$BABYSIT_SKILL_MD")" -eq 2 ] || return 1
+    grep -qF 'stands for the whole change' "$SKILLS_DIR/babysit-prs/data/state-schema.json" || return 1
+    ! grep -qF 'finished a full pass. Absent' "$SKILLS_DIR/babysit-prs/data/state-schema.json"
+}
+
+@test "the Actor runs the review in its own context" {
+    local p flat
+    flat="$(tr '\n' ' ' <"$BABYSIT_SKILL_MD" | tr -s ' ')"
+    for p in 'invoke the `/code-auditor` skill in this context, in autonomous mode, not wrapped in a subagent' \
+        '**When this context cannot launch agents**' 'the review in its own context, the fix in a subagent'; do
+        grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
+    done
+    for p in 'composes the reviewer as a subagent' 'composes the existing agents as subagents'; do
+        ! grep -qF -- "$p" <<<"$flat" || { echo "old wording: $p"; return 1; }
+    done
+}
+
+@test "whether to review is one table, and an unfinished review is not repeated at the same SHA unless asked" {
+    local p flat
+    flat="$(tr '\n' ' ' <"$BABYSIT_SKILL_MD" | tr -s ' ')"
+    for p in '| it has no `complete` field (written before the field existed) | yes, at this SHA |' \
+        '| `complete` is `false` | no.' '| `complete` is `true` | no. Reuse `last_review.blockers`' \
+        'set `last_review.sha` to an empty string'; do
+        grep -qF -- "$p" <<<"$flat" || { echo "missing: $p"; return 1; }
+    done
+    ! grep -qF 'Review this tick iff **both**' <<<"$flat"
 }

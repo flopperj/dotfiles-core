@@ -29,7 +29,7 @@ user-invocable: true
 - The user wants a PR (their own or a teammate's) watched from "CI still running" through review, optional fix, and — for their own or explicitly-named PRs — optional approve/merge, without hand-refreshing the PR page.
 - The user wants to point a loop at a Slack channel so PRs shared there are pulled onto the watchlist as they appear.
 
-**Do not** use this skill for a one-off review (use `/code-auditor` → Scout/Ranger) or a one-off fix (use `/cyrus-tdd-engineer`). This skill is the *scheduler* that composes those as subagents across ticks.
+**Do not** use this skill for a one-off review (use `/code-auditor` → Scout/Ranger) or a one-off fix (use `/cyrus-tdd-engineer`). This skill is the *scheduler* that runs those across ticks: the review in its own context, the fix in a subagent.
 
 ### Targets and flags (parsed once, echoed at launch)
 
@@ -131,7 +131,7 @@ Process watched PRs **one at a time, in order** — never fan out in parallel. T
 
 For each watched PR the Watcher handed off (`{pr_ref, transition_kind, routing_ctx}`), run Steps 4 → 9 in order. A `HOLD` / `SKIP` / settle at any step ends that PR's processing for this tick — report the reason inline and move to the next PR. Then run Step 10 (stop conditions) **once** at the end of the tick.
 
-> **Assemble the gate-facts blob once per PR.** Before calling `babysit-gate.sh`, build a small JSON `--pr` facts blob from the Watcher's single `gh pr view` read plus the CI classification: `{authored_by_me, explicitly_named, additions, deletions, changedFiles, ci, blockers, review_valid_for_head, review_complete, human_changes_requested, mergeable, draft, state}`. `ci` is the *classified aggregate* from Step 3 (`SUCCESS` only when the required set is all green), not the raw rollup. `blockers` is the count of surviving blocking findings from the review valid for the current head SHA (0 until a review runs; the stored `last_review.blockers` when the SHA has not moved). This is the exact shape the gate's `decide` / `merge-gate` / `settle?` subcommands read — pass the same blob to each so every decision sees identical facts. `review_complete` is `last_review.complete` for the current head SHA. Pass `true` only when it is stored as `true`; the gate holds on anything else, an absent field included.
+> **Assemble the gate-facts blob once per PR.** Before calling `babysit-gate.sh`, build a small JSON `--pr` facts blob from the Watcher's single `gh pr view` read plus the CI classification: `{authored_by_me, explicitly_named, additions, deletions, changedFiles, ci, blockers, review_valid_for_head, review_complete, human_changes_requested, mergeable, draft, state}`. `ci` is the *classified aggregate* from Step 3 (`SUCCESS` only when the required set is all green), not the raw rollup. `blockers` is the count of surviving blocking findings from the review valid for the current head SHA (0 until a review runs; the stored `last_review.blockers` when the SHA has not moved). This is the exact shape the gate's `decide` / `merge-gate` / `settle?` subcommands read — pass the same blob to each so every decision sees identical facts. `review_complete` is `last_review.complete` for the current head SHA. Pass `true` only when it is stored as `true`; the gate holds on anything else, an absent field included. Both review facts and both authorship facts are JSON booleans: the gate reads the string `"true"` as not true.
 
 ### Step 4 (ACTOR): Human-deference check — hold before acting
 
@@ -149,15 +149,19 @@ Before the Actor reviews, approves, or merges a PR, defer to a human who is alre
 
 Reviews are the expensive step; run one only when it can change a decision.
 
-1. **Decide whether to review at all.** Review this tick iff **both**:
-   - the PR is reviewable (Watcher Step 3 said `SUCCESS` / `NEUTRAL` / no-checks — never `PENDING`), **and**
-   - the code is unreviewed at this SHA: `head_sha != last_review.sha` (SHA moved since the last clean review), **or** `transition_kind` is one that invalidates the prior review (`new_commit`, `newly_discovered`).
-   - **A stored record with no `complete` field** was written before the field existed: review again at this SHA.
-   - **SHA-validity caching:** if `head_sha == last_review.sha`, the stored review is still valid — **do not re-review.** Reuse `last_review.blockers` and `last_review.complete`. A review stored as incomplete is not run again at the same SHA: a second pass costs a full review and meets the same limit. It is reviewed again when the head moves. This is the correctness guarantee that the reviewed code is the code being approved/merged, without paying for a redundant pass on frozen code.
-2. **Dispatch the review through `/code-auditor` routing** (never a bespoke reviewer here): the auditor analyzes complexity and routes to Scout (lighter) or Ranger (deeper). Pass the PR number and any ticket context. The Actor composes the reviewer as a subagent; it does not re-implement review logic.
+1. **Decide whether to review at all.** Never review while CI is `PENDING` (Watcher Step 3). When the PR is reviewable, the first row that applies decides:
+
+   | Stored `last_review` for this PR | Review this tick? |
+   |---|---|
+   | none, or `transition_kind` is `newly_discovered` | yes |
+   | its `sha` differs from `head_sha` (a `new_commit`, or the user asked for this SHA to be reviewed again: Step 8) | yes |
+   | it has no `complete` field (written before the field existed) | yes, at this SHA |
+   | `complete` is `false` | no. A second pass costs a full review and meets the same limit. It is reviewed again when the head moves, or when the user asks (Step 8) |
+   | `complete` is `true` | no. Reuse `last_review.blockers`: the reviewed code is the code being approved or merged |
+2. **Dispatch the review through `/code-auditor` routing** (never a bespoke reviewer here): invoke the `/code-auditor` skill in this context, in autonomous mode, not wrapped in a subagent. The auditor routes to Scout or Ranger and runs that reviewer skill in this same context, so the reviewer can launch its own finders (`code-auditor` SKILL.md Step 4). Pass the PR number, `autonomous`, and any ticket context. The Actor does not re-implement review logic. **When this context cannot launch agents** (the loop itself is running inside a subagent), the reviewer takes its one-context fallback and may return an unfinished review: read it like any other (item 3) and say in the report that the review ran without finders.
 3. **Read the result: did the review finish, then blocking findings → fingerprints.**
-   - Set `last_review.complete = true` only when the reviewer returned its report (a Merge Readiness line, or its documentation-only line) with no `[review-incomplete]` entry under Blockers. With that entry, set `complete = false` and store its text as `last_review.incomplete`. With no report at all (an error, a cut-off return), set `complete = false` and `incomplete = "no review result"`. Scout never writes the entry, so a Scout report is complete.
-   - The `[review-incomplete]` entry is the reviewer saying it did not read everything (`ranger-reviewer` SKILL.md Step 3). It is not a blocking finding: leave it out of `blockers` and out of the fingerprints.
+   - Set `last_review.complete = true` only when the reviewer returned its report (a Merge Readiness line, or its documentation-only line) and the report's Blockers section does not start with a hold entry. A hold entry is the first entry of that section and begins `- [review-incomplete] Not a finding.`, as the reviewer writes it (`ranger-reviewer` SKILL.md Step 3 § Hold line); the same words quoted inside a finding are that finding's text. With a hold entry, set `complete = false` and store its text as `last_review.incomplete`. With no report at all (an error, a cut-off return), set `complete = false` and `incomplete = "no review result"`. Scout never writes the entry, so a Scout report is complete.
+   - The hold entry is the reviewer saying that something changed was not read or not accounted for. It is not a blocking finding: leave it out of `blockers` and out of the fingerprints.
    - From the rest, take only the **blocking** findings. For each, compute a stable fingerprint via `babysit-gate.sh fingerprint --file <path> --category <cat> --claim <text>` — deliberately **line-number-independent**, so a finding that only moved lines is the *same* fingerprint. Store the fingerprint set and the blocker count in `last_review` (with `last_review.sha = head_sha`).
 4. **Report** the review outcome inline (clean, N blockers with their categories, or `review incomplete: <reason>`).
 
@@ -203,7 +207,7 @@ The fix path is guarded by **three** locked mechanics the Actor applies **before
 1. **Gate:** `babysit-gate.sh decide --action merge --pr <facts> --flags <flags>`. This is the strict/irreversible end — the six-condition gate **and** blast-radius `!= high`, in one call.
    - `HOLD:merge-capability-off` → `--merge` not set; skip.
    - `HOLD:draft` / `HOLD:human-changes-requested` / `HOLD:ci-not-green-<x>` / `HOLD:blockers-<n>` / `HOLD:stale-review-sha` / `HOLD:not-mergeable-conflict-<x>` / `HOLD:state-terminal-<x>` → the six-condition gate blocked; **report WHICH condition** blocked so the user sees at a glance what is holding the PR.
-   - `HOLD:review-incomplete` → the review at this SHA did not finish. Report `#NNN held — review incomplete: <last_review.incomplete>`. The loop does not clear it at the same SHA; a new commit is reviewed afresh.
+   - `HOLD:review-incomplete` → the review at this SHA did not finish, or left a changed file unread or unaccounted for. Report `#NNN held — review incomplete: <last_review.incomplete>`. The loop does not clear it at the same SHA; a new commit is reviewed afresh. To have this SHA reviewed again, the user says so in the session ("review #NNN again"): set `last_review.sha` to an empty string in that PR's record, and the next tick reviews it as unreviewed. When the stored reason starts `unaccounted:` or `nothing readable:`, a second review writes the same line: do not offer one. A person reads the named files and approves or merges the PR by hand; the loop takes no action on it, and it leaves the watch when it is merged or closed like any other PR. To merge any held PR as it stands, the user merges it by hand: the loop never does.
    - `HOLD:blast-radius-<size|files|foreign-author>` → blast-radius is high. A **foreign** PR that is otherwise clean lands here (`foreign-author`) — report it as **"merge-ready, awaiting your OK"** (surfacing others' work never crosses into merging it). A large **own** clean PR lands here (`size` / `files`) — held for your explicit OK (the size valve).
    - `ALLOW` → merge.
 2. **Merge** via `gh pr merge`: **squash when the repo allows it**, else the repo default. Resolve allowed methods from `gh api repos/{owner}/{repo}` (`squashMergeAllowed` etc.); `--merge-method squash|merge|rebase` overrides. Set `status = merged` (terminal) and report the merge inline.
@@ -275,9 +279,9 @@ Every gate `HOLD:<reason>` the Actor echoes inline is *also* stored in the per-P
 - [ ] PRs processed **sequentially** (single-writer state); one PR's full sequence + `state-write-pr` completes before the next PR starts
 - [ ] Gate-facts `--pr` blob assembled once per PR from the Watcher read + CI classification; the same blob passed to every gate call
 - [ ] Human-deference checked via `babysit-gate.sh defer?` (four signals, self/bot-filtered, claim reactions included); `HOLD:human-engaged` holds the loop's action for the tick (distinct from the permanent `CHANGES_REQUESTED` merge veto)
-- [ ] Review run only when reviewable AND the SHA moved (`head_sha != last_review.sha`); dispatched via `/code-auditor` (never a bespoke reviewer); SHA-valid review reused, not re-run
+- [ ] Review run only when reviewable AND the SHA moved (`head_sha != last_review.sha`); dispatched via `/code-auditor` (never a bespoke reviewer); SHA-valid review reused, not re-run; a stored record with no `complete` field reviewed once more; the review run in this context, not in a subagent
 - [ ] Blocking findings reduced to line-number-independent fingerprints via `babysit-gate.sh fingerprint`
-- [ ] `review_complete` set from the reviewer's result (`[review-incomplete]` entry or no report → false); the entry never counted as a blocker, never fingerprinted, never fixed
+- [ ] `review_complete` set from the reviewer's result (a hold entry at the head of Blockers, or no report → false); the entry never counted as a blocker, never fingerprinted, never fixed
 - [ ] Fix (`--fix` only) behind the flake guard (same name-matched check `>= 2`), the attempt bound (default 3, `--max-fix-attempts` overrides), and the non-convergence early stop (`babysit-gate.sh converged?` → `STOP` marks `needs-human` immediately)
 - [ ] Cyrus is the only agent dispatched to write fix code, given findings + failing logs (`gh run view --log-failed` / Jenkins MCP); a human commit resets `fix_attempts` + fingerprints, a Cyrus commit does not
 - [ ] Approve (`--approve` only) via `babysit-gate.sh decide --action approve`; held only by the **size/files** blast-radius signal, never foreign-authorship; posted peer-toned + 🤖-marked, once per head SHA (`auto-approve?` dedup)
@@ -294,7 +298,7 @@ Every gate `HOLD:<reason>` the Actor echoes inline is *also* stored in the per-P
 - **`scripts/babysit-state.sh`** — the per-run JSON state store: `state-init`, `state-load` (resume-match), `state-read-pr`, `state-write-pr`, `state-set-run`. Atomic write-temp-then-rename (refuses to commit empty content); single-writer per tick (no locking). Shellchecked by `make lint`; covered by `tests/babysit-state.bats`.
 - **`data/state-schema.json`** — documents and round-trip-fixtures the per-run state shape.
 - **`gh` CLI** — `gh api user` (login), `gh pr view --json` (the one read per PR), `gh api repos/.../branches/.../protection` (required checks), `gh run view --log-failed` (failing logs), `gh pr review --approve`, `gh pr merge`, `gh api repos/{owner}/{repo}` (allowed merge methods).
-- **Agent tool** — composes `/code-auditor` → Scout/Ranger for review, and `cyrus-tdd-engineer` for fixes. This skill never reviews or writes fix code itself.
+- **Skill tool** — runs `/code-auditor`, and through it Scout or Ranger, in this context for review. **Agent tool** — dispatches `cyrus-tdd-engineer` for fixes, and is what the reviewer skill uses to launch its finders. This skill never reviews or writes fix code itself.
 - **Jenkins MCP** — `get_failed_stages` → `get_build_errors` for failing-stage logs when a required check is a Jenkins job.
 - **Slack MCP** — `slack_search_channels` / `slack_search_users` / `slack_read_channel` / `slack_read_thread` / `slack_read_user_profile` (read-only discovery, replies and reactions on a discovering message, self-id) and one narrow threaded-reply write (the discovered-PR ack).
 
@@ -390,7 +394,7 @@ flags = {"review_only": false, "fix": false, "approve": true, "merge": true,
 | **Auditor** | Code complexity analysis, reviewer routing | Write code, review code, post to GitHub, implement fixes |
 <!-- END RESPONSIBILITY BOUNDARIES -->
 
-`/babysit-prs` is an **orchestrator**, not a persona. It has **no companion agent file** — it composes the existing agents as subagents and owns only the scheduling, gating, and I/O glue:
+`/babysit-prs` is an **orchestrator**, not a persona. It has **no companion agent file** — it runs the review skills in its own context, dispatches the implementer as a subagent, and owns only the scheduling, gating, and I/O glue:
 
 - **Composes, never re-implements.** Reviews go through `/code-auditor` → Scout/Ranger; fixes go to Cyrus. This skill does not review code or write fix code itself — if it drifts into either, that is a boundary violation.
 - **Decides via the tested gate, never inline.** Every accept/hold/settle/stop decision is a call to `scripts/babysit-gate.sh`. The Actor gathers facts and performs the I/O the returned token authorizes; it does **not** re-derive merge eligibility, flake arming, convergence, or stop timing in prose. The script is the single source of truth for those decisions (and the only part with unit tests).
