@@ -118,7 +118,7 @@ ${priorContext}`
 When the pipeline finishes, return ONLY the JSON object the schema requires:
 - "ticket": "${key}"
 - "status": "done" if the pipeline produced a PR, "advisory" if it ended deliberately with no code change because the correct answer is not a code change (ticket-pickup returned outcome: advisory), "blocked" if it hit a blocker it could not resolve
-- "summary": one short paragraph — what was built (files created/modified, classes/interfaces established, tests written, reviewer outcome), or the analysis's answer if advisory, or why it blocked
+- "summary": one short paragraph — what was built (files created/modified, classes/interfaces established, tests written, reviewer outcome, with the implementer's review_result value copied word for word), or the analysis's answer if advisory, or why it blocked
 - "verdict": advisory only — the one-line ruling ticket-pickup returned (omit otherwise)
 - "files_touched": repo-relative paths of every file the pipeline created or modified (empty array if advisory, or if blocked before any change)
 This is a workflow-owned stage: the schema-validated return IS the completion signal — no sentinel token is required.`
@@ -154,7 +154,7 @@ if (!planValid) {
   // whose null fields fail the caller's swarm-context schema validation
   // by design, so team-lead/SKILL.md's prose fallback takes over.
   log('Aborting: args did not parse as a valid wave plan (expected JSON with a non-empty "waves" array of { index, tickets[], parallel }).')
-  result = { waves: null, sequencing_reasons: null, domain: null, blocked: null }
+  result = { waves: null, sequencing_reasons: null, domain: null, blocked: null, results: null }
 } else {
   const waves = plan.waves.map((w) => ({
     index: w.index,
@@ -171,6 +171,9 @@ if (!planValid) {
   const accumulator = []
   const blocked = []
   const advisory = []
+  // The swarm's PR gate reads each done ticket's review_result from its
+  // summary here; a ticket missing from this list reaches it with no result.
+  const ticketResults = []
 
   for (const wave of waves) {
     phase(`Wave ${wave.index}`)
@@ -231,6 +234,7 @@ if (!planValid) {
           log(`Wave ${wave.index} — ${key}: ADVISORY — ${verdict}`)
         } else {
           entries.push({ ticket: key, status: 'done', summary: r.summary, files })
+          ticketResults.push({ ticket: key, status: 'done', summary: typeof r.summary === 'string' ? r.summary : '', files })
           log(`Wave ${wave.index} — ${key}: done — ${files.length} file(s) touched.`)
         }
       }
@@ -245,8 +249,8 @@ if (!planValid) {
 
   log(`All waves complete: ${advisory.length} advisory, ${blocked.length} blocked ticket(s)${blocked.length > 0 ? ` (${blocked.join(', ')})` : ''}.`)
   // `advisory` is optional in swarm-context.json; emitted always so the caller
-  // never has to distinguish "none" from "not reported".
-  result = { waves, sequencing_reasons: sequencingReasons, domain, blocked, advisory }
+  // never has to distinguish "none" from "not reported". `results` is required.
+  result = { waves, sequencing_reasons: sequencingReasons, domain, blocked, advisory, results: ticketResults }
 }
 
 // Machine-consumable return only — narration stays in the log above.

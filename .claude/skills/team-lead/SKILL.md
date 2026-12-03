@@ -241,12 +241,15 @@ validate, fall back.
      otherwise. The workflow adds it to each pipeline's flags.
 2. **Validate.** Check the workflow's return against
    [`.claude/workflows/schemas/swarm-context.json`](../../workflows/schemas/swarm-context.json).
-   The four required fields must be present and well-typed:
+   The five required fields must be present and well-typed:
    - `waves` (the executed wave plan, echoed back)
    - `sequencing_reasons` (array of strings)
    - `domain` (enum `backend` / `frontend` / `infra` / `unknown`)
    - `blocked` (Jira keys of tickets that did not complete; empty array
      when every ticket succeeded)
+   - `results` (one entry per ticket that finished with status done, `{ ticket,
+     status, summary, files }`, its `summary` carrying that ticket's
+     `review_result` word for word)
 
    The optional `advisory` array may also be present. Unlike `blocked`, its
    items are objects, not bare keys: `{ "ticket": "PROJ-1234", "verdict":
@@ -298,7 +301,9 @@ path's Agent-tool fan-out: log the wave width before launching.
   before escalating. Tickets in `advisory` are **not** blocked: skip
   failure analysis, do not retry, and report them under Advisory. Any re-run this produces is a **prose-orchestrated**
   Agent call (see Truncation handling below).
-- Feed the returned object into the Step 4 cluster report.
+- Feed the returned object into the Step 4 cluster report, with each
+  finished ticket's `review_result` taken from its entry in `results`, or
+  from the re-run's own result for a ticket a Step 3.5 re-run finished.
 
 <!-- LEGACY FALLBACK — prose wave execution. Runs ONLY when the
      team-lead-waves workflow invocation or validation fails
@@ -332,7 +337,8 @@ Execute the sequencing plan from Step 1, wave by wave:
 3. Collect results from each pipeline:
    - Files changed, tests written, coverage metrics
    - Pass/fail status, blockers encountered
-   - Reviewer results (Scout or Ranger depending on complexity)
+   - Reviewer results (Scout or Ranger depending on complexity), with the
+     `review_result` value copied word for word
 
 4. **Update the swarm context accumulator** with this wave's results
    (files created/modified, classes/interfaces established).
@@ -450,6 +456,13 @@ report the cluster summary to ticket-swarm:
   Total files changed: 8
   Total tests written: 18
 ```
+
+The report lists, for each finished ticket, its `review_result` copied
+word for word from that ticket's entry in `results` (on the fallback
+path, from that ticket's result collected in Step 3; for a ticket that a
+Step 3.5 re-run finished, from that re-run's own result), because
+ticket-swarm's PR gate reads it there and holds a finished ticket that
+has none.
 
 ticket-swarm aggregates reports from all team leads into the swarm
 progress dashboard.

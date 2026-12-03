@@ -115,13 +115,14 @@ Pass:
   a short-form plan has 1, 3, 4, 4a, 6 and 10). Cyrus executes from Section 3 (Affected Areas),
   Section 4 (Execution Plan, with its YAML todo ids), Section 4a (Reuse &
   Consolidation), Section 6 (Testing Plan) and Section 10 (Risk Register);
-  confirm each of those is present and non-empty
+  confirm each of those is present and non-empty. Section 3 is complete
+  only with its 3a, as `/optimus-planner` § Handoff contract says
 - **The Aristotelian Move** (if pipeline started from Aristotle) — so Cyrus
   understands the strategic why
 
 **Strip before passing:**
 - Optimus's internal reasoning or alternative approaches it considered
-- Any code snippets Optimus may have included (Cyrus writes all code)
+- Method bodies, test bodies and whole files of code Optimus may have included (Cyrus writes all code). A step's exact after-state is plan content and passes through whole
 
 ---
 
@@ -222,12 +223,14 @@ Wait for the full execution plan.
 **Questions-only reply.** Optimus may return clarifying questions instead of a plan (no plan sections, no sentinel). Like a Phase 0 stop, this is a legal outcome, not a truncated or failed run. In gated mode, relay the questions verbatim, collect the user's answers, and launch Optimus again with the same handoff plus the answers. In autonomous mode, do not guess and do not launch Cyrus; surface the questions to the caller (in swarm mode, record the ticket as blocked with the questions as the reason).
 
 **Validate output before presenting:** If Optimus's response contains code
-implementations (beyond illustrative pseudocode in plan steps), note this
-to the user as a boundary violation.
+implementations (method or test bodies or whole files of code; a step's exact
+after-state is not one), note this to the user as a boundary violation.
+
+**Plan check.** Before Step 4, run the plan check that `/optimus-planner` Step 1b defines, on this plan: same skip rule, same launch, same single revision and answer check, same fallback, same `## Plan Check` record. Read that step in the skill's file and follow it here; do not invoke the skill, which would start a second planning run. This skill restates none of it.
 
 ## Step 4: Present plan and gate
 
-Show the user Optimus's complete plan.
+Show the user Optimus's complete plan. Above the menu show the Plan Critique verdict and the plan-check result line, and hold the hand-off exactly as `/optimus-planner` Step 2 § What holds the hand-off says, in both modes.
 
 **In gated mode:** Ask:
 
@@ -243,9 +246,12 @@ Optimus has produced the execution plan. What next?
 If Section 12 of the plan says "Sequential execution recommended," note this
 to the user next to the `ip` option and suggest `i` instead.
 
-Wait for user input.
+Wait for user input. On `r`, revise as `/optimus-planner` Step 4 says: launch
+Optimus again with the plan and the instructions, overwrite the plan file,
+run the plan check again and replace its `## Plan Check` section, then show
+this gate again.
 
-**In autonomous mode:** Log the plan summary and auto-proceed to Step 5
+**In autonomous mode:** Log the plan summary and, unless that rule holds the hand-off, auto-proceed to Step 5
 (Cyrus). Use sequential execution (`i`) unless Section 12 explicitly
 provides a wave table with parallelizable steps, in which case use
 parallel (`ip`).
@@ -264,12 +270,15 @@ the handoff contract output (see Handoff contracts):
 Check that plan Sections 3 (Affected Areas), 4 (Execution Plan, with its
 YAML todo ids), 4a (Reuse & Consolidation), 6 (Testing Plan) and 10 (Risk
 Register) are present and non-empty before launching — this is a written
-contract, not an `agent()`-enforced one.
+contract, not an `agent()`-enforced one. Section 3 is complete only with its
+3a.
 
 **Instruct Cyrus explicitly:** "This plan comes from Optimus. Execute it
 step-by-step with TDD discipline. Do not redesign the architecture or
-re-sequence the steps — if you hit a blocker, surface it rather than
-working around it."
+re-sequence the steps — if you hit a blocker, surface it rather than working
+around it; if the work needs a file outside Section 3, grows materially
+beyond a step, meets a case the plan leaves undefined, or finds a claim the
+step depends on false, record a Deviation and stop until it is approved."
 
 If the user chooses "ip" (parallel):
 
@@ -294,7 +303,7 @@ waves, and aggregate final results.
   analysis concludes no code changes are needed, or ends in a Phase 0
   stop, do not launch Optimus: return an advisory outcome to the caller
   (`outcome: advisory`, one-line `verdict`, the analysis as the body). The
-  callers treat advisory as a success distinct from blocked.
+  callers treat advisory as a success distinct from blocked. A plan held under Step 4 is not auto-approved either.
 - **Aristotle-only is valid.** Strategic questions may not need code.
 - **Optimus can be skipped.** If Aristotle identifies a trivial, fully-specified
   change (single function rename, one-line config), offer to skip straight

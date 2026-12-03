@@ -36,6 +36,8 @@ Then read, with a literal host and repo in every command (§ REVIEW-BODY-FORMAT)
 - `gh pr checks <n> --repo <host>/<o>/<r>` — CI at that head, for the body's CI sentence; never the PR description's claim about CI.
 - `gh api --hostname <host> user --jq .login`, then `gh api --hostname <host> repos/<o>/<r>/pulls/<n>/reviews --paginate` — a prior review by that login makes this a **re-review**: keep its id, `commit_id` and body for the "Since my review" table.
 
+In autonomous mode (the caller passed `autonomous` or `swarm_mode: true`, or this skill is running inside a sub-agent) no step of this skill waits for a user: show no menu, ask for no approval, post nothing, and return the findings to the caller, with a Findings Critique verdict of RETHINK reported as it stands.
+
 ### Step 1b: Discover ticket context (when not provided)
 
 **Skip this step when** `ticket_context` was already passed by the caller (swarm mode, code auditor routing). In that case, ticket context is already available — proceed to Step 2.
@@ -204,7 +206,7 @@ Pass the PR number and each blocking finding's file path and line number (or the
 <!-- REVIEWER_BLOCK: verify-then-draft -->
 #### Verify findings before drafting comments
 
-The reviewer agent (Scout or Ranger) returns confidence-scored findings. **A confidence score is the agent's self-assessment, not verification.** Before drafting any comment text, the orchestrator must trace each finding to the code:
+The reviewer agent (Scout or Ranger) returns findings that carry a confidence score (Scout) or an evidence level (Ranger's finders). **Either one is the agent's self-assessment, not verification.** Before drafting any comment text, the orchestrator must trace each finding to the code:
 
 1. **Read the cited function or block.** If the finding says "X happens at file.ts:42", open file.ts and read the surrounding context — not just line 42.
 2. **Follow at least one call out.** If the finding claims a function "writes to the backend" or "fires a side effect", read the called function and confirm the side effect actually occurs. Stop at the first concrete answer (call resolves, gate condition is found, the trace dead-ends in a no-op).
@@ -216,7 +218,7 @@ The reviewer agent (Scout or Ranger) returns confidence-scored findings. **A con
 
 **Hard rule: never lump a verified finding with an unverified one in the same comment.** If you bundle them, the unverified claim weakens the verified one in the author's eyes and the reviewer loses credibility on the whole comment. Verify each finding standalone before deciding whether to combine.
 
-**Hard rule: a high confidence score (>=85) does not skip verification.** It biases priority — verify high-confidence findings first because they're more likely to matter — but verification is still required.
+**Hard rule: a high confidence score (>=85), or an evidence level of `ran` or `traced`, does not skip verification.** It biases priority — verify high-confidence findings first because they're more likely to matter — but verification is still required.
 
 If verification cannot be completed (file no longer exists in the diff, trace blocks on a dependency the orchestrator cannot read, etc.), drop the finding and note "Could not verify — dropped" in the audit trail to the user. Do not draft a speculative comment.
 
@@ -252,7 +254,7 @@ After the per-finding lines, output a single verdict line:
 
 **Hard rule: if the verdict is RETHINK, do not draft any comments.** Surface the verdict to the user, propose a re-prompt of the reviewer with explicit narrower scope, and gate on user approval before re-running.
 
-**Hard rule: this pass is orchestrator-side, not agent-side.** The reviewer agent's confidence score is a self-assessment; same-model self-critique biases toward keeping its own findings. The orchestrator runs in a fresh context and is the credible demoter.
+**Hard rule: this pass is orchestrator-side, not agent-side.** The reviewer agent's confidence score or evidence level is a self-assessment; same-model self-critique biases toward keeping its own findings. The orchestrator runs in a fresh context and is the credible demoter.
 
 The orchestrator surfaces the entire critique block (per-finding lines + verdict) **above the gate menu**, so the user sees the bar-fit pass before choosing post / edit / approve / fix / done. If the user picks `e` (edit), the per-finding ⚠️/❌ lines double as a starting list of cuts.
 <!-- END FINDINGS-CRITIQUE -->
@@ -412,7 +414,7 @@ The review `body` — the top of the pending review that carries the inline comm
 - **After merging** appears only when the author has something to do after the merge (approve a deploy gate, run a backfill, watch a dashboard).
 - **Links.** A PR or issue from another repo is `[owner/repo#N — title](url)`, never a bare `#N`, which GitHub resolves against the repo the review is posted in. Same-repo shas stay bare in backticks. Blocker and non-blocking bullets link the code at the head sha (`https://<host>/<o>/<r>/blob/<head-sha>/<path>#L<a>-L<b>`): the body is created in the same request as its inline comments, so their `#discussion_r<id>` ids do not exist yet. A `#discussion_r<id>` link is right only for a comment that already exists, such as an earlier review's comment in the re-review table.
 - **Literal `gh` commands.** Every `gh` call that reads or posts spells out the host and the repo (`gh api --hostname <host> repos/<o>/<r>/…`, `gh pr view <n> --repo <host>/<o>/<r>`), with no shell variable or command substitution anywhere in the command: exec guards reject the dynamic form, and a literal is what the user audits at the gate.
-- **The chat view is not the posted body.** The `## PR Review:` structure the agent returns (confidence scores, Ranger confirmations, Requirements Coverage) is the working view shown at the gate; this block is what posts. Show the posted body verbatim at the gate, as with every comment.
+- **The chat view is not the posted body.** The `## PR Review:` structure the agent returns (confidence scores or evidence levels, coverage, Ranger confirmations, Requirements Coverage) is the working view shown at the gate; this block is what posts. Show the posted body verbatim at the gate, as with every comment.
 <!-- END REVIEW-BODY-FORMAT -->
 
 ### Step 4: Post comments (if approved)

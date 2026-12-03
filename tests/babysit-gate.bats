@@ -83,6 +83,7 @@ _pr_clean_own() {
   "ci": "SUCCESS",
   "blockers": 0,
   "review_valid_for_head": true,
+  "review_complete": true,
   "human_changes_requested": false,
   "mergeable": "MERGEABLE",
   "draft": false,
@@ -989,6 +990,26 @@ _decide() {
     echo "$output" | grep -qi 'own\|self\|author' || { echo "Expected own/self reason; got: $output"; return 1; }
 }
 
+@test "auto-approve?: an authorship fact other than false, null or absent skips the approval" {
+    local pr v
+    for v in '"false"' '"true"' '1'; do
+        pr="$(_pr_clean_foreign | jq --argjson v "$v" '.head_sha = "sha-1" | .authored_by_me = $v')"
+        run "$GATE" auto-approve? --pr "$pr" --flags "$(_flags_all)" --approved-sha "" --head-sha "sha-1"
+        [ "$status" -eq 0 ]
+        [ "$output" = "SKIP:own-pr-self-approval-blocked" ] || { echo "authored_by_me=$v gave: $output"; return 1; }
+    done
+    for v in 'false' 'null'; do
+        pr="$(_pr_clean_foreign | jq --argjson v "$v" '.head_sha = "sha-1" | .authored_by_me = $v')"
+        run "$GATE" auto-approve? --pr "$pr" --flags "$(_flags_all)" --approved-sha "" --head-sha "sha-1"
+        [ "$status" -eq 0 ]
+        [ "$output" = "APPROVE" ] || { echo "authored_by_me=$v gave: $output"; return 1; }
+    done
+    pr="$(_pr_clean_foreign | jq '.head_sha = "sha-1" | del(.authored_by_me)')"
+    run "$GATE" auto-approve? --pr "$pr" --flags "$(_flags_all)" --approved-sha "" --head-sha "sha-1"
+    [ "$status" -eq 0 ]
+    [ "$output" = "APPROVE" ]
+}
+
 @test "auto-approve?: SKIP when PR is not clean (has blockers)" {
     local pr
     pr="$(_pr_clean_foreign | jq '.head_sha = "sha-1" | .blockers = 1')"
@@ -1343,4 +1364,139 @@ JSON
     [ "$status" -ne 0 ]
     run "$GATE" claim? --message '[]'
     [ "$status" -ne 0 ]
+}
+
+# ===========================================================================
+# Review completeness. A review that does not stand for the whole change may
+# carry no blockers, so the gate must hold on anything but an explicit `true`.
+# ===========================================================================
+
+@test "merge: HOLD when the review did not finish" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false')"
+    _decide merge "$pr" "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "HOLD:review-incomplete" ]
+}
+
+@test "FAIL-OPEN merge: review_complete ABSENT => HOLD (absent must not default to true)" {
+    local pr
+    pr="$(_pr_clean_own | jq 'del(.review_complete)')"
+    _decide merge "$pr" "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "HOLD:review-incomplete" ]
+}
+
+@test "FAIL-OPEN merge-gate: review_complete non-boolean => HOLD" {
+    local v pr
+    for v in '"true"' '"yes"' '"TRUE"' '1' 'null'; do
+        pr="$(_pr_clean_own | jq ".review_complete = $v")"
+        run "$GATE" merge-gate --pr "$pr"
+        [ "$status" -eq 0 ]
+        [ "$output" = "HOLD:review-incomplete" ] || { echo "review_complete=$v: $output"; return 1; }
+    done
+}
+
+@test "FAIL-OPEN merge-gate: review_valid_for_head non-boolean => HOLD" {
+    local v pr
+    for v in '"true"' '"yes"' '1' 'null'; do
+        pr="$(_pr_clean_own | jq ".review_valid_for_head = $v")"
+        run "$GATE" merge-gate --pr "$pr"
+        [ "$status" -eq 0 ]
+        [ "$output" = "HOLD:stale-review-sha" ] || { echo "review_valid_for_head=$v: $output"; return 1; }
+    done
+}
+
+@test "blast-radius: a string in an authorship field is not authorship" {
+    local pr
+    pr="$(_pr_clean_own | jq '.authored_by_me = "true" | .explicitly_named = false')"
+    run "$GATE" blast-radius --pr "$pr" --flags "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "high:foreign-author" ] || { echo "authored_by_me string: $output"; return 1; }
+    pr="$(_pr_clean_own | jq '.authored_by_me = false | .explicitly_named = "true"')"
+    run "$GATE" blast-radius --pr "$pr" --flags "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "high:foreign-author" ] || { echo "explicitly_named string: $output"; return 1; }
+}
+
+@test "FAIL-OPEN gate: a hold-direction fact that is neither true nor false holds" {
+    local v pr
+    for v in 1 '"yes"' '"TRUE"' '"false"'; do
+        pr="$(_pr_clean_own | jq ".draft = $v")"
+        run "$GATE" merge-gate --pr "$pr"
+        [ "$output" = "HOLD:draft" ] || { echo "draft=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_changes_requested = $v")"
+        run "$GATE" merge-gate --pr "$pr"
+        [ "$output" = "HOLD:human-changes-requested" ] || { echo "human_changes_requested=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_review_in_flight = $v")"
+        run "$GATE" defer? --pr "$pr"
+        [ "$output" = "HOLD:human-engaged:review-in-flight" ] || { echo "human_review_in_flight=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_thread_reply = $v")"
+        run "$GATE" defer? --pr "$pr"
+        [ "$output" = "HOLD:human-engaged:thread-reply" ] || { echo "human_thread_reply=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_approval_exists = $v")"
+        run "$GATE" defer? --pr "$pr"
+        [ "$output" = "HOLD:human-engaged:approval-exists" ] || { echo "human_approval_exists=$v: $output"; return 1; }
+        pr="$(_pr_clean_own | jq ".human_claim_reaction = $v")"
+        run "$GATE" defer? --pr "$pr"
+        [ "$output" = "HOLD:human-engaged:claim-reaction" ] || { echo "human_claim_reaction=$v: $output"; return 1; }
+    done
+    run "$GATE" merge-gate --pr "$(_pr_clean_own)"
+    [ "$output" = "ALLOW" ] || return 1
+    run "$GATE" merge-gate --pr "$(_pr_clean_own | jq 'del(.draft)')"
+    [ "$output" = "ALLOW" ] || return 1
+    run "$GATE" defer? --pr "$(_pr_clean_own)"
+    [ "$output" = "PROCEED" ]
+}
+
+@test "approve: HOLD:not-clean-review-incomplete" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false')"
+    _decide approve "$pr" "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "HOLD:not-clean-review-incomplete" ]
+}
+
+@test "auto-approve?: SKIP when the review did not finish" {
+    local pr
+    pr="$(_pr_clean_foreign | jq '.head_sha = "sha-1" | .review_complete = false')"
+    run "$GATE" auto-approve? --pr "$pr" --flags "$(_flags_all)" --approved-sha "" --head-sha "sha-1"
+    [ "$status" -eq 0 ]
+    [ "$output" = "SKIP:not-clean" ]
+}
+
+@test "order: blockers and a stale sha are named before incompleteness, a conflict after it" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false | .blockers = 2')"
+    run "$GATE" merge-gate --pr "$pr"
+    [ "$output" = "HOLD:blockers-2" ] || { echo "blockers: $output"; return 1; }
+    pr="$(_pr_clean_own | jq '.review_complete = false | .review_valid_for_head = false')"
+    run "$GATE" merge-gate --pr "$pr"
+    [ "$output" = "HOLD:stale-review-sha" ] || { echo "stale: $output"; return 1; }
+    pr="$(_pr_clean_own | jq '.review_complete = false | .mergeable = "CONFLICTING"')"
+    run "$GATE" merge-gate --pr "$pr"
+    [ "$output" = "HOLD:review-incomplete" ] || { echo "conflict: $output"; return 1; }
+}
+
+@test "settle?: an own PR under --merge with an unfinished review settles" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false')"
+    run "$GATE" settle? --pr "$pr" --flags "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "SETTLE" ]
+}
+
+@test "fix: an unfinished review does not gate or trigger fix at the gate" {
+    local pr
+    pr="$(_pr_clean_own | jq '.review_complete = false')"
+    _decide fix "$pr" "$(_flags_all)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "ALLOW" ]
+}
+
+@test "FAIL-OPEN gate: facts that cannot be read hold" {
+    run "$GATE" defer? --pr 'not json'
+    [ "$output" = "HOLD:human-engaged:review-in-flight" ] || { echo "defer?: $output"; return 1; }
+    run "$GATE" merge-gate --pr '[]'
+    [ "$output" = "HOLD:draft" ] || { echo "merge-gate: $output"; return 1; }
 }

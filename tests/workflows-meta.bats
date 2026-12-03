@@ -417,3 +417,45 @@ console.log('ok')" "$SCRATCH/prompt-logic.js"
     [ "$status" -eq 0 ]
     [[ "$output" == *"ok"* ]]
 }
+
+@test "team-lead-waves returns each done ticket's summary under results, word for word" {
+    local wf="$CORE_DIR/.claude/workflows/team-lead-waves.js"
+    [ -f "$wf" ]
+    grep -qF 'result = { waves, sequencing_reasons: sequencingReasons, domain, blocked, advisory, results: ticketResults }' "$wf" || return 1
+    jq -e '(.required | index("results")) and (.properties.results.items.required == ["ticket", "status", "summary"])' \
+        "$CORE_DIR/.claude/workflows/schemas/swarm-context.json" >/dev/null || return 1
+
+    command -v node >/dev/null 2>&1 || skip "node not installed (not a core dependency)"
+
+    sed 's/^export const meta/const meta/' "$wf" > "$SCRATCH/waves-body.js"
+    run node -e "
+const fs = require('fs')
+const body = fs.readFileSync(process.argv[1], 'utf8') + '\nreturn result'
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
+const run = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', body)
+const replies = {
+  'PROJ-1': { ticket: 'PROJ-1', status: 'done', summary: 'built x; review_result: unfinished — no review result', files_touched: ['a.js'] },
+  'PROJ-2': { ticket: 'PROJ-2', status: 'blocked', summary: 'tests failed', files_touched: [] },
+  'PROJ-3': { ticket: 'PROJ-3', status: 'advisory', summary: 'config change', verdict: 'not code', files_touched: [] },
+  'PROJ-4': { ticket: 'PROJ-4', status: 'done', summary: 'built y; review_result: passed', files_touched: ['b.js', 'c.js'] }
+}
+const agent = async (prompt) => replies[/Ticket: (\S+)/.exec(prompt)[1]]
+const parallel = async (thunks) => Promise.all(thunks.map((t) => t()))
+const args = { waves: [{ index: 1, tickets: ['PROJ-1', 'PROJ-2', 'PROJ-3'], parallel: true }, { index: 2, tickets: ['PROJ-4'], parallel: false }], domain: 'backend' }
+run(args, agent, parallel, () => {}, () => {}).then((r) => {
+  const want = [
+    { ticket: 'PROJ-1', status: 'done', summary: replies['PROJ-1'].summary, files: ['a.js'] },
+    { ticket: 'PROJ-4', status: 'done', summary: replies['PROJ-4'].summary, files: ['b.js', 'c.js'] }
+  ]
+  if (JSON.stringify(r.results) !== JSON.stringify(want)) {
+    console.error('results = ' + JSON.stringify(r.results))
+    process.exit(1)
+  }
+  return run('not json', agent, parallel, () => {}, () => {})
+}).then((r) => {
+  if (r.results !== null) { console.error('invalid plan results = ' + JSON.stringify(r.results)); process.exit(1) }
+  console.log('ok')
+}).catch((e) => { console.error(e); process.exit(1) })" "$SCRATCH/waves-body.js"
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"ok"* ]]
+}

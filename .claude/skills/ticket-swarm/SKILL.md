@@ -368,7 +368,7 @@ Launch one `cyrus-tdd-engineer` subagent per ticket. Pass:
 - `ticket_complexity: simple`
 
 **Medium tickets (Optimus -> Cyrus):**
-Launch one `optimus-planner` subagent per ticket. Pass:
+Run the `/optimus-planner` skill once per ticket, inside that ticket's pipeline (the skill, not a bare `optimus-planner` agent launch: the skill runs the plan check and applies the hold rule). Pass:
 - The enriched ticket brief as the problem statement
 - Jira ticket key
 - Branch name
@@ -378,7 +378,8 @@ Launch one `optimus-planner` subagent per ticket. Pass:
 - `unbounded: true` if the swarm was invoked with it
 - `ticket_complexity: medium`
 
-The Optimus skill auto-approves the Cyrus handoff in autonomous mode.
+The Optimus skill auto-approves the Cyrus handoff in autonomous mode unless its
+Step 2 holds it.
 Forwards `ticket_complexity` to Cyrus.
 
 **Complex tickets (Aristotle -> Optimus -> Cyrus):**
@@ -397,7 +398,9 @@ The best attempt is selected based on:
 1. All tests pass (hard requirement)
 2. Fewer files changed (prefer minimal fix)
 3. Higher test coverage
-4. Cleaner Ranger review (fewer issues flagged)
+4. Cleaner Ranger review (fewer issues flagged). An attempt whose review did
+   not finish is never ranked above one whose review finished, whatever its
+   count.
 
 **Note:** Complex tickets use Ranger (Opus) for review instead of Scout.
 The `ticket_complexity: complex` flag is passed through to Cyrus, which
@@ -499,6 +502,9 @@ When both attempts complete:
 1. Run Ranger review on each attempt's branch (complex tickets always use
    Ranger for staff-level analysis).
 2. Compare: test results, files changed, Ranger findings, merge readiness.
+   An attempt whose review is `INCOMPLETE` or `DELTA ONLY`, or carries a `[review-incomplete]`
+   entry, is shown as `review unfinished` and is not recommended over one
+   with a finished review.
 3. Recommend the better attempt. Present comparison:
    ```
    PROJ-1015: Best-of-2 complete (reviewed by Ranger)
@@ -523,13 +529,49 @@ When both attempts complete:
 For each completed pipeline:
 1. The appropriate reviewer runs automatically (Scout for simple, code auditor for medium,
    Ranger for complex — triggered by Cyrus completion in autonomous mode).
-2. If the reviewer passes (no blocking issues): the ticket is **approved** for PR creation.
-3. If the reviewer finds blocking issues: the ticket is **held** for resolution.
+2. If the reviewer passes (no blocking issue, and the review is not unfinished
+   by item 4): the ticket is **approved** for PR creation.
+3. If the reviewer finds blocking issues (its `review_result` names an issue
+   count, or its blockers list is not empty): the ticket is **held** for
+   resolution, with `fix N` and `skip N`. This item applies first, whenever a
+   blocking issue stands: a review that is also unfinished (item 4) does not
+   change it, the issues are shown and `fix N` is offered.
+4. If the review does not stand for the whole change (the pipeline reported
+   `review_result: unfinished`, the report's Blockers section starts with a
+   `[review-incomplete]` entry, or its Merge Readiness is `INCOMPLETE` or
+   `DELTA ONLY`): the ticket is **held as unfinished**, whether or not item 3
+   holds it too. The hold is not a blocking issue and no code change clears
+   it, so `fix N` is not offered for it. The hold's own options follow its
+   class and nothing else, read from the reasons by the reviewer's rule
+   (`ranger-reviewer` SKILL.md Step 3 § Hold line): the class is `person` only
+   when the reasons say `A review can clear: nothing`, and `review` otherwise.
+   For class `review` offer `recheck N` and `skip N`; for class `person` offer
+   `accept N` (the user has read the named files, or has run the review
+   themselves; the ticket goes on to PR creation with those files named in its
+   summary) and `skip N`. `recheck N` runs the review again in this session,
+   not inside the pipeline: invoke the reviewer skill the pipeline's result
+   names (the one after the arrow when the auditor routed; the one item 1
+   gives when none is named), with the ticket's brief as ticket context, so
+   that finders can launch and its questions can be answered; the new result
+   is classified by items 2 to 4 like the first. After `fix N` the pipeline's
+   reviewer runs again on the fixed branch, and that result is classified by
+   items 2 to 4 in the same way. When item 3 holds the ticket too, these
+   options are added to `fix N`, not put in its place, and `accept N` is not
+   offered while a blocking issue stands: it would open a PR over it. The
+   reasons reach this step as text in the pipeline's summary: a result without
+   them, `no review result` included, is class `review`, and `accept N` is
+   never offered for it. A ticket that finished with status done, for which
+   neither a `review_result` nor the review the swarm ran itself on the
+   best-of-N attempt it chose reached this step, is held as an unfinished
+   review, with the reason `no review result` and the class `review`, as the
+   implementer skill holds a reviewer that returned nothing (an advisory
+   ticket has no review and is not held).
 
-**In autonomous mode:** Auto-create draft PRs for all approved tickets (reviewer
-passed with no blocking issues). Do NOT wait for user input on approved tickets.
-For held tickets (reviewer found blocking issues), surface the issues and wait
-for user direction. After all auto-created PRs complete, show the summary:
+**In autonomous mode:** Auto-create draft PRs for all approved tickets (item 2:
+the reviewer passed with no blocking issue and the review is not unfinished).
+Do NOT wait for user input on approved tickets. For held tickets (item 3,
+blocking issues; item 4, an unfinished review; or both), surface the issues and
+the hold's reasons and wait for user direction. After all auto-created PRs complete, show the summary:
 
 ```
 PR creation complete (autonomous): 3 created, 1 held
@@ -649,6 +691,8 @@ Create `~/.claude/tasks/<project>/swarm-runs/` if it does not exist.
 |-----|---------------|----------|--------|----------|--------|----------|---------|
 | {for each ticket...} |
 
+`Reviewer` holds the reviewer and the pipeline's `review_result` word as reported, unchanged (`scout: passed`, `ranger: unfinished`); a result that is unfinished with an issue count is logged by its first word, `unfinished`; the retro counts reviews from this column.
+
 ## Blockers
 - {ticket}: {description} (retry {N}: {outcome})
 
@@ -696,7 +740,7 @@ If emit fails, log and continue.
   Gate 2: PR creation (which PRs to submit). Everything between auto-chains.
 - **Autonomous mode relaxes Gate 2.** When `execution_mode: autonomous`,
   auto-create draft PRs for tickets where the reviewer passed with no
-  blocking issues. Only gate on tickets with blocking reviewer findings.
+  blocking issues. Only gate on tickets with blocking reviewer findings or an unfinished review.
   Always show the summary of what was created after the fact.
 - **Best-of-N selection is a third mini-gate** for complex tickets only.
   The user picks which attempt wins.

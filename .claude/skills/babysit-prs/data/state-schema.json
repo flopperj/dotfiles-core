@@ -29,7 +29,8 @@
         "sha": "abc123def456",
         "ci": "SUCCESS",
         "reviewDecision": "APPROVED",
-        "blockers": 0
+        "blockers": 0,
+        "complete": true
       },
       "approved": true,
       "status": "watching"
@@ -58,10 +59,12 @@
       "fix_attempts": "Count of Cyrus dispatches for this PR this run. Bounded (default 3). Reset by a human commit.",
       "blocker_fingerprints": "Fingerprints (file|category|fuzzy-claim, NOT line number) of blockers seen. A surviving fingerprint after a dispatch trips the non-convergence stop.",
       "last_review": {
-        "sha": "SHA the last review ran against. Re-review only when head_sha != last_review.sha.",
+        "sha": "SHA the last review ran against. Whether to review again is decided by the Step 5 table of the skill: a moved SHA, a record with no complete field, or a sha the user had emptied.",
         "ci": "CI conclusion at last review (change-detector for settled re-arm).",
         "reviewDecision": "GitHub reviewDecision at last review (change-detector for settled re-arm).",
-        "blockers": "Count of blocking findings from the last valid review."
+        "blockers": "Count of blocking findings from the last valid review.",
+        "complete": "true only when the review at last_review.sha stands for the whole change: the reviewer returned its report, wrote no hold entry, and its verdict is not INCOMPLETE or DELTA ONLY. Absent or false holds approve and merge.",
+        "incomplete": "When complete is false: the reviewer's hold entry after its opening sentence, word for word (its reasons under 'A review can clear' and 'Only a person can clear'), the verdict word when the verdict is INCOMPLETE or DELTA ONLY and no entry was written, or 'no review result' when no report came back. The hold's class is read from this text: person only when it says 'A review can clear: nothing', review otherwise. Absent when complete is true."
       },
       "approved": "true iff the loop has already auto-approved the current head_sha (once-per-SHA dedup). Re-armed on new SHA.",
       "status": "One of: watching | settled | needs-human | merged | closed. merged/closed are terminal; settled is re-armable."

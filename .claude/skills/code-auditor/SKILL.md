@@ -132,12 +132,30 @@ A validated return maps directly onto the Step 3 summary:
   Medium (40-69), High (70-100) — pinned inside the workflow.
 - `components` fills the per-dimension lines (structural / impact /
   scope). A `null` component means that scorer died.
-- `recommendation` seeds the routing recommendation: `scout`, `ranger`,
-  or `none`. `none` means the workflow detected a documentation-only
-  diff — report "Documentation-only change — no code review needed"
-  and skip the review. The workflow also applies the trivial-diff
-  fast-path internally (lines <= 10, 1-2 files, no security-sensitive
-  paths → lightweight Scout pass).
+- `recommendation` seeds the routing recommendation: `scout`,
+  `ranger`, or `none`. `none` means the workflow judged the diff
+  documentation-only. Check that before skipping: read the changed
+  paths (`gh pr view <n> --json files`, or the file list in standalone
+  mode) against
+  [`references/review-heuristics.md`](references/review-heuristics.md)
+  § Documentation-only changes, and for each changed Markdown or text
+  file search once for a reader (`git grep -lF -- '<file name>'`),
+  counting only hits in scripts, tests, build files and CI
+  configuration. If any changed file is not prose by that section (an
+  instruction or prompt file, a Markdown or text file the search shows
+  a tool reads, a generated, vendored, lock, snapshot, binary or image
+  file), or you cannot tell, the signal is overridden: take the
+  reviewer from the `band` and `composite` the workflow returned, by
+  its band rule (`ranger` when `band` is High, or in autonomous mode
+  when `composite` is 65-74; otherwise `scout`), and say
+  `Documentation-only overridden: <path> is not documentation`. The
+  return does not say whether the workflow's trivial-diff branch
+  applied, so an overridden diff never takes it. The check only adds a
+  review: it never turns a `scout` or `ranger` recommendation into
+  `none`. Otherwise report "Documentation-only change — no code review
+  needed" and skip the review. The workflow also applies the
+  trivial-diff fast-path internally (lines <= 10, 1-2 files, no
+  security-sensitive paths → lightweight Scout pass).
 
 **Degraded semantics (`degraded: true`):**
 
@@ -240,9 +258,11 @@ Thresholds:
 **Trivial diff fast-path:** If the scope agent reports total lines
 changed <= 10 AND only 1-2 files AND no security-sensitive paths, skip
 the full routing and recommend a lightweight single-pass review (Scout
-with collapsed analysis). If the diff is documentation-only (*.md,
-*.txt, comments only), report "Documentation-only change — no code
-review needed" and skip the review.
+with collapsed analysis). If the diff is documentation-only as
+`references/review-heuristics.md` § Documentation-only changes defines
+it, report "Documentation-only change — no code review needed" and
+skip the review. An instruction or prompt file, or a Markdown or text
+file a tool reads, is a source file and is not.
 
 <!-- END LEGACY FALLBACK -->
 
@@ -281,9 +301,16 @@ gated mode.**
 
 ## Step 4: Launch reviewer
 
-Launch the selected reviewer skill (`/scout-reviewer` or
-`/ranger-reviewer`) as a subagent, passing:
+Run the selected reviewer skill (`/scout-reviewer` or
+`/ranger-reviewer`) in this context, by invoking the skill, not by
+wrapping the skill in a subagent: the reviewer skill is an orchestrator
+that launches its own sub-agents (Ranger launches one finder per angle),
+and a skill running inside a subagent may not be able to launch any. Pass:
 - The PR number
+- The mode: say `autonomous` when this audit runs autonomous (the caller
+  said so, or it runs inside a sub-agent). Either reviewer then shows no
+  menu, posts nothing and returns its report (`ranger-reviewer` SKILL.md
+  Step 1, `scout-reviewer` SKILL.md Step 1)
 - Any user-specified concerns
 - The complexity audit summary (so the reviewer has context on what's
   complex)
@@ -292,6 +319,10 @@ Launch the selected reviewer skill (`/scout-reviewer` or
   Coverage analysis against the ticket's acceptance criteria)
 - The `unbounded` flag, if the caller passed it, so the reviewer's
   continuation budget matches the rest of the run
+- `scope: full` when this audit gates a non-draft PR or a draft-to-ready
+  promotion. Earlier delta re-reviews of fix commits do not count toward
+  that gate: the review that clears a PR as ready reads the whole diff at
+  the head sha (`ranger-reviewer` SKILL.md Step 1, "Scope: full or delta")
 
 **Standalone mode**: If invoked on files/directories without a PR
 context, skip Step 4. Just produce the audit report (Step 3 with option
@@ -303,7 +334,7 @@ The downstream reviewer (Scout or Ranger) is responsible for four
 disciplines that the auditor does NOT re-implement:
 
 1. **Verify findings before drafting comments.** The reviewer's
-   confidence score is self-assessment; the reviewer orchestrator traces
+   confidence score (Scout) or evidence level (Ranger) is self-assessment; the reviewer orchestrator traces
    each finding to the code before drafting. See the chosen reviewer's SKILL.md (`scout-reviewer` / `ranger-reviewer`) § VERIFY-THEN-DRAFT.
 2. **Stress-test findings for senior-staff bar-fit.** After verification,
    the reviewer orchestrator demotes or drops findings that nick rather
@@ -338,7 +369,8 @@ the canonical source the reviewers and Cyrus cite.
 - **Auditor never implements.** If the user wants fixes, hand off to
   Cyrus via the reviewer's fix option.
 - **Auditor can run standalone.** No upstream agent is required.
-- **Each reviewer runs as a subagent** to keep the main context clean.
+- **The reviewer skill runs in this context and launches its own
+  subagents**, which keeps the diff reading out of the main context.
 - **Respect CLAUDE.md rules.** The PR Reviews & Comments section mandates
   draft-first, never-auto-post for all PR interactions.
 - **Follow CLAUDE.md error handling defaults** for subagent and external

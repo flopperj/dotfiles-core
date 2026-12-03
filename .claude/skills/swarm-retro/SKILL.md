@@ -247,8 +247,8 @@ Swarm Retro: {run-id}
     [list any missed dependencies or wrong domain assignments]
 
   Reviewer signal: {assessment}
-    - Scout reviews: {N} clean, {N} with issues
-    - Ranger reviews: {N} clean, {N} with issues
+    - Scout reviews: {N} clean, {N} with issues, {N} unfinished
+    - Ranger reviews: {N} clean, {N} with issues, {N} unfinished
     - Ranger justified: {yes/no — did it find things Scout wouldn't?}
     - Auditor routing: {N} medium tickets audited
       - Routed to Scout: {N}, Routed to Ranger: {N}

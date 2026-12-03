@@ -148,6 +148,26 @@ _pr_field() {
             2>/dev/null || printf '%s' "$3"
 }
 
+# $1 = json, $2 = jq filter. Prints "true" only for the JSON boolean true;
+# anything that merely looks true (the string "true", 1, "yes"), null, an
+# absent field or unparseable JSON prints "false". A pass-direction fact must
+# not be satisfied by a value that only looks true.
+_pr_is_true() {
+    printf '%s' "$1" \
+        | jq -r "($2) as \$v | if \$v == true then \"true\" else \"false\" end" \
+            2>/dev/null || printf 'false'
+}
+
+# $1 = json, $2 = jq filter. Prints "false" only for the JSON boolean false,
+# null or an absent field (the default each hold-direction read has always
+# had); every other value, unparseable JSON included, prints "true". A hold
+# must not be escaped by a value that is neither true nor false.
+_pr_is_false() {
+    printf '%s' "$1" \
+        | jq -r "($2) as \$v | if \$v == false or \$v == null then \"false\" else \"true\" end" \
+            2>/dev/null || printf 'true'
+}
+
 # ---------------------------------------------------------------------------
 # Blast-radius score. high iff:
 #   (NOT authored_by_me AND NOT explicitly_named)      -- authorship OR-clause
@@ -160,8 +180,8 @@ _blast_radius() {
     local pr="$1" flags="$2"
     local authored named additions deletions files size_thr files_thr
 
-    authored="$(_pr_field "$pr" '.authored_by_me' "false")"
-    named="$(_pr_field "$pr" '.explicitly_named' "false")"
+    authored="$(_pr_is_true "$pr" '.authored_by_me')"
+    named="$(_pr_is_true "$pr" '.explicitly_named')"
     # NOTE: the default here is deliberately the string "" (not "0"). Absent
     # size fields must fail CLOSED to high-blast below, never silently read as
     # a real 0 (which would make an unpopulated large PR look small).
@@ -243,25 +263,27 @@ _blast_high_by_size() {
 #   (2) CI green (SUCCESS)          (3) zero blockers valid for head
 #   (4) no human CHANGES_REQUESTED  (5) MERGEABLE
 #   (6) not draft / not closed(terminal)   (+) review valid for head SHA
+#   (+) that review stands for the whole change
 # (Condition 1 — authorship/explicit — is folded into blast-radius by `decide`.)
 # ---------------------------------------------------------------------------
 _merge_gate() {
     local pr="$1"
-    local ci blockers changes_req mergeable draft state review_valid
+    local ci blockers changes_req mergeable draft state review_valid review_complete
 
     ci="$(_pr_field "$pr" '.ci' "PENDING")"
     blockers="$(_pr_field "$pr" '.blockers' "0")"
-    changes_req="$(_pr_field "$pr" '.human_changes_requested' "false")"
+    changes_req="$(_pr_is_false "$pr" '.human_changes_requested')"
     mergeable="$(_pr_field "$pr" '.mergeable' "UNKNOWN")"
-    draft="$(_pr_field "$pr" '.draft' "false")"
+    draft="$(_pr_is_false "$pr" '.draft')"
     state="$(_pr_field "$pr" '.state' "OPEN")"
-    # Fail CLOSED on absence: the field must be explicitly present AND "true"
-    # to count as valid. Defaulting an ABSENT field to "true" would fail-open
-    # on a stale review whenever the Actor simply omits it. The sentinel
-    # "__absent__" can never equal the JSON boolean "true", so a missing field
-    # falls through to the != "true" branch below exactly like an explicit
-    # `false` does.
-    review_valid="$(_pr_field "$pr" '.review_valid_for_head' "__absent__")"
+    # Fail CLOSED on absence and on look-alikes: the field must be present AND
+    # the JSON boolean true to count as valid. Defaulting an ABSENT field to
+    # "true" would fail-open on a stale review whenever the Actor simply omits
+    # it, and the string "true" must not pass for the boolean. A missing,
+    # null or non-boolean field falls through to the != "true" branch below
+    # exactly like an explicit `false` does.
+    review_valid="$(_pr_is_true "$pr" '.review_valid_for_head')"
+    review_complete="$(_pr_is_true "$pr" '.review_complete')"
 
     # (6a) terminal state — closed or merged can never merge.
     if [ "$state" != "OPEN" ]; then
@@ -269,12 +291,12 @@ _merge_gate() {
         return 0
     fi
     # (6b) draft PRs are never merged.
-    if [ "$draft" = "true" ]; then
+    if [ "$draft" != "false" ]; then
         printf 'HOLD:draft\n'
         return 0
     fi
     # (4) a human CHANGES_REQUESTED is a permanent veto, never overridden.
-    if [ "$changes_req" = "true" ]; then
+    if [ "$changes_req" != "false" ]; then
         printf 'HOLD:human-changes-requested\n'
         return 0
     fi
@@ -297,6 +319,12 @@ _merge_gate() {
     # (+) the review must be valid for the current head SHA (stale review veto).
     if [ "$review_valid" != "true" ]; then
         printf 'HOLD:stale-review-sha\n'
+        return 0
+    fi
+    # (+) that review stands for the whole change. An unfinished review carries no
+    # blockers, so absence must hold here exactly as it does for the sha check.
+    if [ "$review_complete" != "true" ]; then
+        printf 'HOLD:review-incomplete\n'
         return 0
     fi
     # (5) must be MERGEABLE (no conflicts).
@@ -605,14 +633,14 @@ cmd_auto_approve() {
     local pr="$FLAG_pr" flags="$FLAG_flags"
     local approve_on authored
     approve_on="$(_pr_field "$flags" '.approve' "false")"
-    authored="$(_pr_field "$pr" '.authored_by_me' "false")"
+    authored="$(_pr_is_false "$pr" '.authored_by_me')"
 
     if [ "$approve_on" != "true" ]; then
         printf 'SKIP:approve-capability-off\n'
         return 0
     fi
-    # Own PR: self-approval is impossible on GitHub, so auto-approve is a no-op.
-    if [ "$authored" = "true" ]; then
+    # Own PR: self-approval is impossible on GitHub, so auto-approve is a no-op. A hold-direction read: only JSON false, null or an absent field goes on.
+    if [ "$authored" != "false" ]; then
         printf 'SKIP:own-pr-self-approval-blocked\n'
         return 0
     fi
@@ -643,24 +671,24 @@ cmd_defer() {
     local pr="$FLAG_pr"
     local in_flight human_reply human_approval claim_reaction
 
-    in_flight="$(_pr_field "$pr" '.human_review_in_flight' "false")"
-    human_reply="$(_pr_field "$pr" '.human_thread_reply' "false")"
-    human_approval="$(_pr_field "$pr" '.human_approval_exists' "false")"
-    claim_reaction="$(_pr_field "$pr" '.human_claim_reaction' "false")"
+    in_flight="$(_pr_is_false "$pr" '.human_review_in_flight')"
+    human_reply="$(_pr_is_false "$pr" '.human_thread_reply')"
+    human_approval="$(_pr_is_false "$pr" '.human_approval_exists')"
+    claim_reaction="$(_pr_is_false "$pr" '.human_claim_reaction')"
 
-    if [ "$in_flight" = "true" ]; then
+    if [ "$in_flight" != "false" ]; then
         printf 'HOLD:human-engaged:review-in-flight\n'
         return 0
     fi
-    if [ "$human_reply" = "true" ]; then
+    if [ "$human_reply" != "false" ]; then
         printf 'HOLD:human-engaged:thread-reply\n'
         return 0
     fi
-    if [ "$human_approval" = "true" ]; then
+    if [ "$human_approval" != "false" ]; then
         printf 'HOLD:human-engaged:approval-exists\n'
         return 0
     fi
-    if [ "$claim_reaction" = "true" ]; then
+    if [ "$claim_reaction" != "false" ]; then
         printf 'HOLD:human-engaged:claim-reaction\n'
         return 0
     fi
