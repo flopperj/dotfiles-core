@@ -34,6 +34,18 @@ _step1_section() {
     sed -n '/^### Step 1: Identify the PR/,/^### Step 1b:/p' "$RANGER_SKILL"
 }
 
+_step4_section() {
+    sed -n '/^### Step 4: Post comments/,/^### Gate rules/p' "$RANGER_SKILL"
+}
+
+_step2a_section() {
+    sed -n '/^### Step 2a:/,/^### Step 2b:/p' "$RANGER_SKILL"
+}
+
+_ln() {
+    grep -nF -- "$1" <<<"$2" | head -n 1 | cut -d: -f1
+}
+
 _flat() {
     tr '\n' ' ' <"$1" | tr -s ' '
 }
@@ -76,6 +88,13 @@ _line_of() {
 }
 
 @test "ranger has no shallow scan, no per-issue scoring pass and no confidence cut" {
+    local V='(only|keep|kept|keeps|retain|report|surviv)' f pat sample
+    local -a pats=(
+        "$V[^.]*(scor|confidence|rated)[^.]*[0-9]{2,3} ?(\+|or (above|higher|more|over)|and (above|up|over))"
+        "$V[^.]*(clear|exceed|reach|meet)(s|ing)? (a |the )?([a-z]+ ){0,3}[0-9]{2,3}"
+        "$V[^.]*(scor|confidence|rated)[^.]*(at least|at or above|>=|≥|above|over) ?[0-9]{2,3}"
+        "$V[^.]*(at least|at or above|>=|≥) ?[0-9]{2,3}[^.]*(scor|confidence|rated)"
+    )
     ! grep -qiF 'shallow scan' "$RANGER_AGENT" || return 1
     ! grep -qF 'Filter out any issue scoring below 80' "$RANGER_AGENT" || return 1
     ! grep -qF 'using a Haiku agent per issue' "$RANGER_AGENT" || return 1
@@ -84,7 +103,20 @@ _line_of() {
     ! grep -qF '6-agent' "$RANGER_SKILL" || return 1
     ! grep -qiE '(drop|discard|filter|exclud|remov|cut|omit)[^.]*(below|under|<|less than) ?[0-9]+' "$RANGER_AGENT" || return 1
     ! grep -qiE '(drop|discard|filter|exclud|remov|cut|omit)[^.]*(below|under|<|less than) ?[0-9]+' "$RANGER_SKILL" || return 1
-    ! grep -qiE 'scoring (below|under)' "$RANGER_AGENT" "$RANGER_SKILL"
+    ! grep -qiE 'scoring (below|under)' "$RANGER_AGENT" "$RANGER_SKILL" || return 1
+    for f in "$RANGER_AGENT" "$RANGER_SKILL"; do
+        for pat in "${pats[@]}"; do
+            ! grep -qiE -- "$pat" "$f" || { echo "positively phrased cut in $f: $pat"; return 1; }
+        done
+    done
+    for sample in 'Report only issues scoring 80 or above.' 'Keep findings that clear 80.' \
+        'Only findings with confidence >= 80 are reported.'; do
+        local hit=0
+        for pat in "${pats[@]}"; do
+            if grep -qiE -- "$pat" <<<"$sample"; then hit=1; fi
+        done
+        [ "$hit" -eq 1 ] || { echo "pattern set misses: $sample"; return 1; }
+    done
 }
 
 @test "finders report every candidate and nothing upstream of the skeptic drops one for uncertainty" {
@@ -150,11 +182,11 @@ _line_of() {
     local s p
     s="$(_launch_section)"
     for p in 'lists it under `Read in full`' '`Read in part` and `Not read` do not count' \
-        'Gap pass' 'This runs once' 'Not reviewed:' 'cannot be READY' \
-        'returns no coverage ledger'; do
+        'Gap pass' 'This runs once' 'Not reviewed:' 'ran its angle over a file' \
+        'its return ends with the sentinel'; do
         grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
     done
-    grep -qF 'never READY while a changed source file is under `Not read`' "$RANGER_AGENT"
+    grep -qF 'never READY while a changed source file is under `Read in part` or `Not read`' "$RANGER_AGENT"
 }
 
 @test "a large diff is split into file groups and the launch count is stated first" {
@@ -223,17 +255,18 @@ _line_of() {
     grep -qF 'Lead with the coverage line, so the user sees how much of the diff was read before reading the verdict' <<<"$s"
 }
 
-@test "an angle with no completed finder is listed, blocks READY and is offered for relaunch" {
+@test "an angle that did not run is listed, blocks READY and is offered for relaunch" {
     local s3 s p
     s="$(_launch_section)"
-    for p in 'An angle with no completed finder' '`Angles not run:`' \
-        'for a per-group angle, any file group' \
-        'While `Not reviewed:` or `Angles not run:` has an entry, the merge-readiness verdict cannot be READY and the `a` (approve) option is not offered' \
-        'the gate offers to relaunch the missing angle' 'an autonomous caller reports it'; do
+    for p in '`Angles not run:`' 'the files its finder did not run over' \
+        '`correctness` is never listed here'; do
         grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
     done
     s3="$(_step3_section)"
-    grep -qF 'angles 7/7' <<<"$s3" || return 1
+    for p in 'angles 7/7' 'The `a` (approve) option is offered on the READY row only' \
+        '-> r    = Relaunch finders for what is still open' 'An autonomous caller is not asked'; do
+        grep -qF -- "$p" <<<"$s3" || { echo "missing in step 3: $p"; return 1; }
+    done
     grep -qF 'an angle is listed under `Angles not run:`' "$RANGER_AGENT"
 }
 
@@ -241,7 +274,9 @@ _line_of() {
     local s ret p
     s="$(_launch_section)"
     for p in '~/.claude/_shared/agent-turn-cap-warning.md' 'harness turn-limit note' \
-        'suspected truncation' 'not resumed' '`<<task-complete>>`'; do
+        'suspected truncation' 'Do not resume or relaunch it' '`<<task-complete>>`' \
+        'they replace the halt, the banner and the wait for the user' \
+        "within that document's continuation budget" 'record that as the reason'; do
         grep -qF -- "$p" <<<"$s" || { echo "missing in skill: $p"; return 1; }
     done
     ret="$(sed -n '/^### What a finder returns/,/^## Confidence-Based Filtering/p' "$RANGER_AGENT")"
@@ -249,17 +284,18 @@ _line_of() {
     ! grep -qF 'and nothing else' <<<"$ret"
 }
 
-@test "set-aside generated files still get a hand-edit check by the conventions finder" {
+@test "set-aside files get a hand-edit check that a read-only finder can answer from the diff" {
     local s conv p
     s="$(_launch_section)"
-    for p in 'Set aside: <paths of the generated, vendored, lock and snapshot files, or "none">' \
-        'was it regenerated by its tool in this PR' 'edited by hand' 'the hand-edit check ran'; do
+    for p in 'Set aside: <path (kind)' 'checks each for a hand edit'; do
         grep -qF -- "$p" <<<"$s" || { echo "missing in skill: $p"; return 1; }
     done
     conv="$(sed -n '/^7\. \*\*`conventions`/,/^### What a finder returns/p' "$RANGER_AGENT")"
-    grep -qF 'Set aside:' <<<"$conv" || return 1
-    grep -qF 'was it regenerated by its tool in this PR' <<<"$conv" || return 1
-    grep -qF 'reported under the Escalation rule' <<<"$conv"
+    for p in 'Set aside:' 'did its source, manifest or version file change alongside it' \
+        'Do not re-run a generator' 'A binary or image file gets no question' \
+        'reported under the Escalation rule'; do
+        grep -qF -- "$p" <<<"$conv" || { echo "missing in agent: $p"; return 1; }
+    done
 }
 
 @test "each finder is launched with the exact phrase the portable launch section resolves" {
@@ -272,14 +308,11 @@ _line_of() {
     grep -qF 'launch the `ranger-reviewer` agent via the Agent tool once per finder' <<<"$s"
 }
 
-@test "the fallback and single-pass paths keep their own coverage ledger and run no gap pass" {
+@test "the fallback and single-pass paths keep one coverage ledger and run no gap pass" {
     local s p
     s="$(_launch_section)"
-    for p in 'on the fallback path the orchestrator keeps its own coverage ledger in the same three-part form' \
-        "on the single-pass shape the single Ranger's ledger is the coverage table" \
-        'No gap pass runs on either path' \
-        'A deleted file is covered when its base version is read' \
-        'Binary and image files are set aside like generated files'; do
+    for p in "Keep your own coverage ledger in the agent file's three-part form" \
+        'there is one ledger' 'is skipped on the single-pass shape and the fallback path'; do
         grep -qiF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
     done
     grep -qF 'A deleted file is covered when its base version is read' "$RANGER_AGENT"
@@ -303,11 +336,15 @@ _line_of() {
     ! grep -qF 'Merge Readiness is `DELTA ONLY` for a delta review' <<<"$flat"
 }
 
-@test "the more-than-half-failed abort applies to the first-pass waves, not the gap pass" {
-    local s
+@test "the more-than-half-failed stop counts the first pass across its waves, not the gap pass or a relaunch" {
+    local s p
     s="$(_launch_section | tr '\n' ' ' | tr -s ' ')"
-    grep -qF 'The abort applies to the first-pass waves only' <<<"$s" || return 1
-    grep -qF 'in the gap pass a failed finder'"'"'s files go under `Not reviewed:`' <<<"$s"
+    for p in 'in all their waves' \
+        'count the first-pass finders returned so far that ran over none of their files' \
+        'The gap pass and a relaunch from the gate are not part of it'; do
+        grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
+    done
+    ! grep -qF 'finders of a first-pass wave' <<<"$s"
 }
 
 @test "ranger carries no scoring-design leftovers, and Scout keeps its own wording" {
@@ -321,12 +358,136 @@ _line_of() {
     grep -qF 'scores confidence' "$DOTFILES_DIR/.claude/skills/scout-reviewer/SKILL.md"
 }
 
-@test "posting is offered only for a single-pass review, and the Other groups line is explained to finders" {
-    local launched
+@test "posting is offered only for a single-pass review, and the File groups line is a map, not a fence" {
+    local launched p
     grep -qF 'Offer to post comments on the author'"'"'s behalf** in a single-pass review only' "$RANGER_AGENT" || return 1
     launched="$(sed -n '/^### How you are launched/,/^### 1a\./p' "$RANGER_AGENT" | tr '\n' ' ' | tr -s ' ')"
-    grep -qF '`Other groups:`' <<<"$launched" || return 1
-    grep -qF 'files that belong to other finders; read them only to follow a caller or callee' <<<"$launched"
+    for p in '`File groups:`' 'It is not a fence: you review every file in every group from your angle' \
+        'makes the rest of the diff another finder'"'"'s' 'read those files only to follow a caller or callee'; do
+        grep -qF -- "$p" <<<"$launched" || { echo "missing in agent: $p"; return 1; }
+    done
+    ! grep -qF 'Other groups' "$RANGER_AGENT" || return 1
+    ! grep -qF 'Other groups' "$RANGER_SKILL" || return 1
+    grep -qF 'File groups: <group name' <<<"$(_launch_section)"
+}
+
+@test "set-aside files have their own line and never stand under Not reviewed" {
+    local s s3 p
+    s="$(_launch_section)"
+    for p in 'they never appear under `Not reviewed:`' 'is a **changed source file**' \
+        'Size by the changed source files only' \
+        'generated, vendored, lock, snapshot, binary and image files'; do
+        grep -qF -- "$p" <<<"$s" || { echo "missing in launch: $p"; return 1; }
+    done
+    s3="$(_step3_section)"
+    for p in 'Set aside: 3 files' 'is never an entry in `Not reviewed:`'; do
+        grep -qF -- "$p" <<<"$s3" || { echo "missing in step 3: $p"; return 1; }
+    done
+    ! grep -qF 'Not reviewed: generated' "$RANGER_SKILL" || return 1
+    ! grep -qF 'Not reviewed: generated' "$RANGER_AGENT" || return 1
+    grep -qF 'generated, vendored, lock, snapshot, binary and image files' "$RANGER_AGENT" || return 1
+    ! grep -qF 'generated, vendored, lock and snapshot files' <<<"$s" || return 1
+    ! grep -qF 'generated, vendored, lock and snapshot files' "$RANGER_AGENT"
+}
+
+@test "a finder that cannot proceed says so and omits the sentinel" {
+    local ret a b c p
+    ret="$(sed -n '/^### What a finder returns/,/^## Confidence-Based Filtering/p' "$RANGER_AGENT" | tr '\n' ' ' | tr -s ' ')"
+    for p in 'Cannot proceed:' 'do **not** emit the sentinel' \
+        'list them under `Not read` with the reason and emit the sentinel'; do
+        grep -qF -- "$p" <<<"$ret" || { echo "missing in agent: $p"; return 1; }
+    done
+    grep -qF 'has a line starting `Cannot proceed:`' "$RANGER_SKILL" || return 1
+    a="$(_line_of 'has a line starting `Cannot proceed:`' <(_launch_section))"
+    b="$(_line_of 'carries the harness turn-limit note' <(_launch_section))"
+    c="$(_line_of 'ends with `<<task-complete>>`' <(_launch_section))"
+    [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] || return 1
+    [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] || return 1
+    ! grep -qF 'surface the error and stop, and list the files you could not read' "$RANGER_AGENT"
+}
+
+@test "candidates of an unfinished finder are kept and its ledger is not" {
+    local s p
+    s="$(_flat <(_launch_section))"
+    for p in 'marked `finder did not finish`' 'Its ledger is not.' \
+        "This is the one rule of that document's that a finder's output does not follow"; do
+        grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
+    done
+}
+
+@test "the truncation metric is core-only" {
+    local s core rest p
+    s="$(_launch_section)"
+    core="$(awk '/^<!-- BEGIN CORE-ONLY -->$/{f=1;next} /^<!-- END CORE-ONLY -->$/{f=0;next} f' <<<"$s")"
+    rest="$(awk '/^<!-- BEGIN CORE-ONLY -->$/{f=1;next} /^<!-- END CORE-ONLY -->$/{f=0;next} !f' <<<"$s")"
+    [ -n "$core" ] || return 1
+    for p in 'agent_truncated' 'completed_after_continuation' '`skipped`'; do
+        grep -qF -- "$p" <<<"$core" || { echo "missing in core block: $p"; return 1; }
+    done
+    ! grep -qF 'agent_truncated' <<<"$rest" || return 1
+    ! grep -qF 'metrics-emit' <<<"$rest"
+}
+
+@test "a gate relaunch re-enters at classification and its candidates pass the skeptic before the verdict is rebuilt" {
+    local s p a b c d
+    s="$(_step3_section)"
+    for p in 'Classify the returns by the Step 2.3 table' 'No gap pass and no first-pass stop apply' \
+        'then Steps 2b, 2c and 2d' \
+        'Rebuild the coverage lines, the open lists, the report and the verdict' \
+        "each relaunch is the user's choice"; do
+        grep -qF -- "$p" <<<"$s" || { echo "missing: $p"; return 1; }
+    done
+    a="$(_ln '1. Launch as in 2.2' "$s")"
+    b="$(_ln '2. Classify the returns' "$s")"
+    c="$(_ln '3. Send the new candidates through 2.4' "$s")"
+    d="$(_ln '4. Rebuild the coverage lines' "$s")"
+    [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ -n "$d" ] || return 1
+    [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] && [ "$c" -lt "$d" ]
+}
+
+@test "the verdict table is the one place that stops READY, in order" {
+    local s r1 r2 r3 r4 r5
+    s="$(_step3_section)"
+    grep -qF 'This table is the only place that says what stops a READY verdict' <<<"$s" || return 1
+    r1="$(_ln '| BLOCKED |' "$s")"
+    r2="$(_ln '| NEEDS CHANGES |' "$s")"
+    r3="$(_ln '| INCOMPLETE |' "$s")"
+    r4="$(_ln '| DELTA ONLY |' "$s")"
+    r5="$(_ln '| READY |' "$s")"
+    [ -n "$r1" ] && [ -n "$r2" ] && [ -n "$r3" ] && [ -n "$r4" ] && [ -n "$r5" ] || return 1
+    [ "$r1" -lt "$r2" ] && [ "$r2" -lt "$r3" ] && [ "$r3" -lt "$r4" ] && [ "$r4" -lt "$r5" ] || return 1
+    ! grep -qF 'cannot be READY' "$RANGER_SKILL" || return 1
+    grep -qF 'READY / NEEDS CHANGES / BLOCKED / DELTA ONLY / INCOMPLETE' "$RANGER_AGENT"
+}
+
+@test "INCOMPLETE and DELTA ONLY are never posted, and their suggestions post with no body" {
+    local p
+    for p in 'Their Suggestions can still be posted' 'no `body`'; do
+        grep -qF -- "$p" <<<"$(_step3_section | tr '\n' ' ' | tr -s ' ')" || { echo "missing in step 3: $p"; return 1; }
+    done
+    grep -qF 'Its Suggestions can still be posted, with no review body (Step 3)' <<<"$(_step1_section | tr '\n' ' ' | tr -s ' ')" || return 1
+    grep -qF 'post the comments with no review body' <<<"$(_step4_section | tr '\n' ' ' | tr -s ' ')" || return 1
+    grep -qF '`INCOMPLETE` is never posted either' <<<"$(_flat "$RANGER_AGENT")"
+}
+
+@test "requirements coverage is never skipped silently and its findings reach the skeptic" {
+    local p
+    for p in 'the orchestrator does the analysis itself by the same instructions' \
+        'run by the orchestrator' 'never skipped silently'; do
+        grep -qF -- "$p" <<<"$(_step2a_section | tr '\n' ' ' | tr -s ' ')" || { echo "missing in 2a: $p"; return 1; }
+    done
+    grep -qF 'Work Requirements Coverage (Step 2a) yourself as well' <<<"$(_flat <(_launch_section))" || return 1
+    grep -qF 'Requirements Coverage findings (Step 2a)' <<<"$(_flat <(_launch_section))" || return 1
+    grep -qF 'from the finders or from Requirements Coverage' <<<"$(_skeptic_section)"
+}
+
+@test "a regenerated file is not an escalation, and a delta review sizes its own range" {
+    local p
+    for p in 'edits generated or auto-managed code by hand' \
+        'A file regenerated by its tool alongside its source is not a finding'; do
+        grep -qF -- "$p" <<<"$(_flat "$RANGER_AGENT")" || { echo "missing in agent: $p"; return 1; }
+    done
+    grep -qF 'git diff --numstat <old-sha> <head-sha>' <<<"$(_launch_section)"
 }
 
 @test "scout is unchanged: it keeps its own analysis and scoring" {

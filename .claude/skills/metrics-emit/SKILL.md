@@ -151,7 +151,7 @@ Emitted by **pipeline skills** (aristotle-deconstructor, optimus-planner, cyrus-
 }
 ```
 
-`context` values: `swarm` (called from ticket-swarm), `pipeline` (called from a non-swarm skill chain), `standalone` (called directly without a parent skill). `detection` values: `harness_turn_limit_note` (Claude Code's turn-limit note was present), `missing_completion_sentinel` (sentinel absent, no note). `resolution` values: `completed_after_continuation`, `halted` (pipeline mode, waiting on the user), `skipped` (swarm mode, ticket blocked). `parent_skill`, `continuations`, `resolution` and `unbounded` are optional; events written before continuation existed carry none of them.
+`context` values: `swarm` (called from ticket-swarm), `pipeline` (called from a non-swarm skill chain), `standalone` (called directly without a parent skill). `detection` values: `harness_turn_limit_note` (Claude Code's turn-limit note was present), `missing_completion_sentinel` (sentinel absent, no note). `resolution` values: `completed_after_continuation`, `halted` (pipeline mode, waiting on the user), `skipped` (swarm mode, ticket blocked; or a parallel sub-agent the run continued without). `parent_skill`, `continuations`, `resolution` and `unbounded` are optional; events written before continuation existed carry none of them.
 
 ---
 
