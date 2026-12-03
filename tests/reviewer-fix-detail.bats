@@ -298,11 +298,20 @@ setup() {
     ! grep -qF 'or permalink, URLs, the reviewers' "$BABYSIT" || return 1
     grep -qF 'It cannot tell a suggested fix from the issue, so leave the fix off' "$BABYSIT" || return 1
     grep -qF 'differ only in what the script removes share a fingerprint' "$BABYSIT" || return 1
-    grep -qF 'Its fingerprint takes the check name as `--claim`, never `--entry`' "$BABYSIT" || return 1
+    grep -qF 'Its fingerprint is `babysit-gate.sh fingerprint --file ci --category ci-failure --claim <check name>`' "$BABYSIT" || return 1
+    grep -qF 'so they are these two fixed values every tick. The check name goes in `--claim`, never `--entry`' "$BABYSIT" || return 1
+    grep -qF '(`fingerprint --file ci --category ci-failure --claim unit-tests`)' "$BABYSIT" || return 1
+    ! grep -qF '(`--claim unit-tests`)' "$BABYSIT" || return 1
     ! grep -qF 'the first sentence, up to any parenthesised note' "$BABYSIT" || return 1
     grep -qF 'never the fix-detail lines indented under it' "$BABYSIT" || return 1
     ! grep -qF -- "\`--claim\` is the entry's own first line" "$BABYSIT" || return 1
     grep -qF 'the blocking findings as the report writes them, fix-detail lines included' "$BABYSIT" || return 1
+    grep -qF 'so a review finding is dispatched only from a report in this session.' "$BABYSIT" || return 1
+    grep -qF 'if that review is complete, review again at that SHA first (Step 5 items 2 and 3) and dispatch from the new report, whose fingerprints are the set before the dispatch; if it is incomplete, dispatch no review finding this tick (a CI failure is still dispatched), since an incomplete review is not repeated at the same SHA (§ A held review). Never dispatch a finding from memory.' "$BABYSIT" || return 1
+    grep -qF '(a fix whose report is not in this session reviews again first: Step 6 item 4) |' "$BABYSIT" || return 1
+    grep -qF 'Until then, a finding whose report is not in this session is not dispatched (Step 6 item 4) |' "$BABYSIT" || return 1
+    grep -qF 'or, before a fix, a complete review whose report is not in this session (Step 6 item 4);' "$BABYSIT" || return 1
+    grep -qF 'an incomplete one not repeated unless the user asks' "$BABYSIT" || return 1
     grep -qF 'each entry as the reviewer wrote it, with its fix-detail lines' "$CYRUS_SKILL" || return 1
     grep -qF "On the swarm's \`team-lead-waves\` workflow path, the team-lead result keeps only a one-paragraph \`summary\` of the review" "$CYRUS_SKILL" || return 1
     grep -qF '(the gate'"'"'s `fix` hand-off, the PR-watching loop, the implementer'"'"'s swarm report)' "$FRAGMENT" || return 1
