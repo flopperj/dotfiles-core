@@ -84,9 +84,27 @@ setup() {
     done
     [ "$(printf '%s\n' "$tpl" | grep -c '^- \*\*')" -eq 5 ] || return 1
     printf '%s\n' "$tpl" | grep -qxF -- '- **Evidence (<ran | traced | inferred>):** <path:line>; <path:line>' || return 1
-    grep -qF -- 'named as the finders name it (`ranger-reviewer` agent file § What a finder returns)' "$FRAGMENT" || return 1
     grep -qF -- '`inferred` appears only on an open question' "$FRAGMENT" || return 1
     ! grep -qF -- '`ran` only when' "$FRAGMENT" || return 1
+}
+
+@test "the evidence levels are defined in the block in the finders' words, and Scout's copy points at no Ranger file" {
+    local phrase
+    for phrase in 'reproduced the wrong result with a snippet' 'followed the failure through real code paths and can name each step' 'the code is consistent with the failure'; do
+        grep -qF -- "$phrase" "$FRAGMENT" || { echo "fragment lacks: $phrase"; return 1; }
+        grep -qF -- "$phrase" "$RANGER_AGENT" || { echo "ranger agent lacks: $phrase"; return 1; }
+    done
+    ! grep -qF -- '`ranger-reviewer` agent file' "$FRAGMENT" || return 1
+    ! grep -qF -- '`ranger-reviewer` agent file' "$SCOUT_SKILL"
+}
+
+@test "a location in the block and the report lines is a bare path:line, and both agents' linking rules name the exception" {
+    local f
+    grep -qF -- 'is a bare `path:line` at the head sha, never a permalink: the comment is already anchored to its line' "$FRAGMENT" || return 1
+    ! grep -qF -- "report entry's first line carry the link" "$FRAGMENT" || return 1
+    for f in "$RANGER_AGENT" "$SCOUT_AGENT"; do
+        grep -qF -- 'The fix-detail lines are the exception: they name bare `path:line` locations, not permalinks' "$f" || { echo "exception missing in $f"; return 1; }
+    done
 }
 
 @test "the when-to-include rows are whole, in order, and the first match decides" {
@@ -228,7 +246,23 @@ setup() {
     grep -qF 'never the fix-detail lines indented under it' "$BABYSIT" || return 1
     ! grep -qF -- "\`--claim\` is the entry's own first line" "$BABYSIT" || return 1
     grep -qF 'the blocking findings as the report writes them, fix-detail lines included' "$BABYSIT" || return 1
-    grep -qF 'each entry as the reviewer wrote it, with its fix-detail lines' "$CYRUS_SKILL"
+    grep -qF 'each entry as the reviewer wrote it, with its fix-detail lines' "$CYRUS_SKILL" || return 1
+    grep -qF "On the swarm's \`team-lead-waves\` workflow path, the team-lead result keeps only a one-paragraph \`summary\` of the review" "$CYRUS_SKILL" || return 1
+    grep -qF '(the gate'"'"'s `fix` hand-off, the PR-watching loop, the implementer'"'"'s swarm report)' "$FRAGMENT" || return 1
+    ! grep -qF '(a fix hand-off, a loop)' "$FRAGMENT"
+}
+
+@test "the swarm limit holds: the team-lead-waves result has no field for the reviewer's entries" {
+    local waves fields
+    waves="$DOTFILES_DIR/.claude/workflows/team-lead-waves.js"
+    [ -s "$waves" ] || return 1
+    fields="$(awk '
+        /^const TICKET_RESULT = \{/ { inside = 1; next }
+        inside && /^}/ { exit }
+        inside && /^[ \t]+[a-z_]+: \{ type:/ { sub(/:$/, "", $1); out = out (out == "" ? "" : " ") $1 }
+        END { print out }
+    ' "$waves")"
+    [ "$fields" = "ticket status summary verdict files_touched" ] || { echo "TICKET_RESULT fields: $fields"; return 1; }
 }
 
 @test "Scout's findings step no longer forbids the fix-detail lines" {

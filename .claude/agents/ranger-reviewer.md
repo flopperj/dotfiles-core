@@ -304,6 +304,7 @@ https://github.com/{owner}/{repo}/blob/{full-sha}/path/to/file.ext#L{start}-L{en
 - Use the full 40-character SHA (not abbreviated) — get it via `git rev-parse HEAD`
 - Include at least 1 line of context before and after the issue
 - These links are clickable in GitHub and survive rebases
+- The fix-detail lines are the exception: they name bare `path:line` locations, not permalinks (ranger-reviewer SKILL.md § FIX-DETAIL).
 
 ## Posting Comments
 

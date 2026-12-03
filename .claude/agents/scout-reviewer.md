@@ -302,6 +302,8 @@ For each comment, specify:
 - A clear, constructive explanation
 - A concrete suggestion or code example where applicable
 
+The fix-detail lines are the exception: they name bare `path:line` locations, not permalinks (scout-reviewer SKILL.md § FIX-DETAIL).
+
 Use the full 40-character SHA (get via `git rev-parse HEAD`). Include at least 1 line of context before and after. These links are clickable in GitHub and survive rebases.
 
 ### 5. Present and Request Permission

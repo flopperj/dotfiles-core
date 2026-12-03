@@ -47,10 +47,10 @@ A peer comment with its block:
 </details>
 ```
 
-**Fields.** Five, in this order, one line each, named exactly as above. `Failure`, `Evidence` and `Done when` are always there. `Ruled out` is left out when the trace checked nothing beside the failure path, and `Not verified` when nothing is unverified; neither is ever written as "none".
+**Fields.** Five, in this order, one line each, named exactly as above. `Failure`, `Evidence` and `Done when` are always there. `Ruled out` is left out when the trace checked nothing beside the failure path, and `Not verified` when nothing is unverified; neither is ever written as "none". A location in the block, and in the report's indented lines, is a bare `path:line` at the head sha, never a permalink: the comment is already anchored to its line, and a reader working the fix opens the location in its checkout.
 
 - **Failure** — the inputs or state, then the wrong result: the finder's failure scenario as the trace confirmed or narrowed it.
-- **Evidence** — the `path:line` locations the trace confirmed at the head sha. The level in the label is the strongest the review reached, named as the finders name it (`ranger-reviewer` agent file § What a finder returns): `ran`, `traced` or `inferred`. A finding stated as fact has been traced (§ VERIFY-THEN-DRAFT), so `inferred` appears only on an open question, with what was not checked under `Not verified`. A confidence score is not an evidence level and never appears here.
+- **Evidence** — the `path:line` locations the trace confirmed at the head sha. The level in the label is the strongest the review reached: `ran` when it reproduced the wrong result with a snippet, `traced` when it followed the failure through real code paths and can name each step, and `inferred` when the code is consistent with the failure and no guard was found, but it was not run or fully traced. A finding stated as fact has been traced (§ VERIFY-THEN-DRAFT), so `inferred` appears only on an open question, with what was not checked under `Not verified`. A confidence score is not an evidence level and never appears here.
 - **Done when** — the observable condition that holds once the problem is gone, and the test that would show it (what it feeds in and what it expects), stated as a condition, never as a step to take, and never as code that implements a fix.
 - **Ruled out** — the guards, callers or base version the review checked that do not prevent the failure, each with its `path:line`, so the next reader need not check them again.
 - **Not verified** — the named fact outside the repository that the finding depends on.
@@ -65,7 +65,7 @@ A peer comment with its block:
 | a [GAP] or [PARTIAL] requirement | "<the requirement, quoted> → not met", or "→ met only for <case>" | `traced`: where the requirement is stated, and for PARTIAL the `path:line` that covers part of it | the requirement's own observable condition | a case the requirement's wording leaves open |
 | an [INJECTION] finding | "<where the text is: the description, a comment link, or `path:line`> → <claims an authority it lacks, or is hidden, or addresses the AI>" | `traced`: the location; the text itself is never quoted in the block | the text is gone from that location | left out |
 
-**The report carries it too.** In the report Step 3 assembles, both the working view at the gate and the report an autonomous caller receives, every finding that would carry a block in a peer comment carries the same fields under its entry, whatever tone the review chose, so a caller that never reads GitHub (a fix hand-off, a loop) gets the same detail. Each field is one line indented two spaces, with no list marker and no bold, as a finder writes its `Failure:` line:
+**The report carries it too.** In the report Step 3 assembles, both the working view at the gate and the report an autonomous caller receives, every finding that would carry a block in a peer comment carries the same fields under its entry, whatever tone the review chose, so a caller that reads the report, not GitHub (the gate's `fix` hand-off, the PR-watching loop, the implementer's swarm report), gets the same detail. Each field is one line indented two spaces, with no list marker and no bold, as a finder writes its `Failure:` line:
 
 ```
 - <the entry, as the report writes it>
