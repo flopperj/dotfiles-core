@@ -2,7 +2,7 @@
 
 > **How to update:** The pre-commit hook (`scripts/pre-commit.sh`) is auto-installed by `install.sh`. It runs a fast leakage check (`scripts/check-no-leakage.sh`) and re-renders the generated `CLAUDE.md.generated` and `AGENTS.md.generated` files on every commit. A pre-push gate (`scripts/pre-push.sh`, also auto-installed) scans every outgoing commit's tree and metadata before it leaves the machine. CI runs lint, consult-grammar, and the test suite (including synthetic-token leakage mechanism tests) on every PR; the company-token scan is a separate step that runs only when guard data is present on the runner. If you bypass the hooks or work in a context where hooks cannot run, keep this file current manually. Each release heading links to the diff on the public mirror.
 
-## v1.30.0 — 2026-12-03 (detail for the fix on review comments)
+## v1.30.0 — 2026-12-04 (detail for the fix on review comments)
 
 An inline review comment in the peer voice is at most two sentences, so the failure scenario, the evidence and the checks the review had already traced were dropped at drafting time, and an author, or an agent working the threads, had to work them out again.
 
