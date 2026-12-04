@@ -32,7 +32,8 @@
 #                      --claim is any other text, such as a CI check name, and is only normalized
 #   converged?    --prior <fp-array> --surviving <fp-array>
 #                   -> "CONVERGED" | "STOP:non-convergence"; each value a JSON
-#                      array of fp- strings, anything else refused (exit 1)
+#                      array of strings, anything else refused (exit 1); a
+#                      string is compared whole, never checked for the fp- form
 #   settle?       --pr <facts> --flags <flags>   -> "SETTLE" | "WATCHING"
 #   rearm?        --last <last_review-json> --pr <facts>
 #                   -> "REARM:<signal>" | "STAY-SETTLED"

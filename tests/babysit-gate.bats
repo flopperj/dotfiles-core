@@ -1040,6 +1040,18 @@ TOKENS
     [ -z "$output" ]
 }
 
+@test "converged?: a string is compared whole, never refused for not being an fp- token" {
+    run "$GATE" converged? --prior '["src/a.ts|lint|unused-var"]' --surviving '["fp-774717288"]'
+    [ "$status" -eq 0 ] || return 1
+    [ "$output" = CONVERGED ] || return 1
+    run "$GATE" converged? --prior '["unit-tests"]' --surviving '["unit-tests"]'
+    [ "$status" -eq 0 ] || return 1
+    [ "$output" = STOP:non-convergence ] || return 1
+    grep -qF '#                      array of strings, anything else refused (exit 1); a' "$GATE" || return 1
+    grep -qF '#                      string is compared whole, never checked for the fp- form' "$GATE" || return 1
+    ! grep -qF 'array of fp- strings' "$GATE"
+}
+
 @test "converged?: an empty array on either side is CONVERGED" {
     run "$GATE" converged? --prior '[]' --surviving '["fp-1"]'
     [ "$status" -eq 0 ] || return 1
