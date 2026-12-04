@@ -721,7 +721,7 @@ _fpc() {
     [ "$c" = "$plain" ]
 }
 
-@test "fingerprint --entry: a URL inside the description is dropped, and text glued to it is kept" {
+@test "fingerprint --entry: a URL inside the description is dropped with printable ASCII text joined to it, and what follows from a character outside printable ASCII is kept" {
     local a b
     a="$(_fpe 'User may be null before use; see https://example.test/o/r/pull/7#discussion_r1')" || return 1
     b="$(_fpe 'User may be null before use; see https://example.test/o/r/pull/9#discussion_r5')" || return 1
@@ -729,10 +729,19 @@ _fpc() {
     a="$(_fpe 'User may be null before use; see http://ghe.local/o/r/blob/0123abcd/src/a.ts#L12')" || return 1
     b="$(_fpe 'User may be null before use; see http://ghe.local/o/r/blob/89abcdef/src/a.ts#L40')" || return 1
     [ "$a" = "$b" ] || return 1
+    a="$(_fpe 'User may be null before use; see https://example.test/o/r/pull/7),crash')" || return 1
+    b="$(_fpe 'User may be null before use; see')" || return 1
+    [ "$a" = "$b" ] || return 1
+    a="$(_fpe '- config file https://example.test/o/r/blob/0123abcd/src/a.tsでnull参照が発生する')" || return 1
+    b="$(_fpe '- config file https://example.test/o/r/blob/89abcdef/src/a.tsでnull参照が発生する')" || return 1
+    [ "$a" = "$b" ] || return 1
     a="$(_fpe '- config file https://example.com/aでnull参照が発生する')" || return 1
     b="$(_fpe '- config file https://example.com/aでtokenがログに出る')" || return 1
     [ "$a" != "$b" ] || return 1
     export LC_ALL=C.UTF-8
+    a="$(_fpe '- 設定ファイル https://example.test/o/r/blob/0123abcd/src/a.tsでnull参照が発生する')" || return 1
+    b="$(_fpe '- 設定ファイル https://example.test/o/r/blob/89abcdef/src/a.tsでnull参照が発生する')" || return 1
+    [ "$a" = "$b" ] || return 1
     a="$(_fpe '- 設定ファイル https://example.com/aでnull参照が発生する')" || return 1
     b="$(_fpe '- 設定ファイル https://example.com/aでトークンがログに出る')" || return 1
     [ "$a" != "$b" ]

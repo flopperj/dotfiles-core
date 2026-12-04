@@ -515,10 +515,10 @@ cmd_flake_tick() {
 # removing too much would merge two findings and stop the loop early.
 # Only web links change between reviews of one finding (a new sha or permalink),
 # so only http and https URLs are removed. A URL ends at a space or at the first
-# byte that is not printable ASCII, so text glued to it stays; a URL holding
-# such a byte keeps the rest from that byte on, which makes a finding look new
-# when that part changes. A URL of another scheme is part of the issue: a :NN
-# inside it is a port, never a line reference.
+# byte that is not printable ASCII. Printable ASCII text joined to it with no
+# space goes with it; what follows from that byte on is kept, which makes a
+# finding look new when that part changes. A URL of another scheme is part of
+# the issue: a :NN inside it is a port, never a line reference.
 # Plain POSIX awk (no alternation, intervals or brackets inside brackets) so
 # macOS awk, gawk and mawk agree. It runs byte-wise (LC_ALL=C): tolower then
 # changes only ASCII letters, so a position found in the lowered copy is the
