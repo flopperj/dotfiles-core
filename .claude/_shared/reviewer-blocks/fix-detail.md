@@ -7,7 +7,7 @@ An inline comment's visible sentences say what is wrong, in the tone the review 
 | The comment | Block |
 |---|---|
 | the tone is minimal (§ TONE-CALIBRATION) | none |
-| a finding the review's verification dropped (refuted, intentional, out of scope, or a blocker the confirmation pass dismissed) that the user keeps at the gate | none |
+| a finding the review's verification dropped (refuted, intentional, out of scope, or a blocker the confirmation pass dismissed), kept by the user at a gate or reported with no gate | none |
 | a Blocker or an Important finding | always |
 | a Suggestion whose trace holds something the anchored lines do not show: a `path:line` outside the comment's anchor, a `Ruled out` line, or a `Not verified` line | yes |
 | any other Suggestion | none |
@@ -47,7 +47,7 @@ A peer comment with its block:
 </details>
 ```
 
-**Fields.** Five, in this order, one line each, named exactly as above. `Failure`, `Evidence` and `Done when` are always there. `Ruled out` is left out when the trace checked nothing beside the failure path, and `Not verified` when nothing is unverified; neither is ever written as "none". A location in the block, and in the report's indented lines, is a bare `path:line` at the head sha, never a permalink: the comment is already anchored to its line, and a reader working the fix opens the location in its checkout. Markup or code a field quotes goes in backticks, a tag such as `</details>` or `<summary>` above all: bare, it can close the block early or be stripped. A quote that itself contains a backtick goes between a longer run of backticks than any inside it, with a space inside each end, so it does not end at its own first backtick.
+**Fields.** Five, in this order, one line each, named exactly as above. `Failure`, `Evidence` and `Done when` are always there. `Ruled out` is left out when the trace checked nothing beside the failure path, and `Not verified` when nothing is unverified; neither is ever written as "none". A location in the block, and in the report's indented lines, is a bare `path:line` at the head sha, never a permalink: the comment is already anchored to its line, and a reader working the fix opens the location in its checkout. In the block and in those indented lines, a line that exists only in the base version (a removed line, or the base version a `Ruled out` line cites) is written `path:line (base)`; an entry's leading location stays as the report writes it. Markup or code a field quotes goes in backticks, a tag such as `</details>` or `<summary>` above all: bare, it can close the block early or be stripped. A quote that itself contains a backtick goes between a longer run of backticks than any inside it, with a space inside each end, so it does not end at its own first backtick.
 
 - **Failure** — the inputs or state, then the wrong result: the finder's failure scenario as the trace confirmed or narrowed it.
 - **Evidence** — the `path:line` locations the trace confirmed at the head sha. The level in the label is the strongest the review reached: `ran` when it reproduced the wrong result with a snippet, `traced` when it followed the failure through real code paths and can name each step, and `inferred` when the code is consistent with the failure and no guard was found, but it was not run or fully traced. A finding stated as fact has been traced (§ VERIFY-THEN-DRAFT), so `inferred` appears only on an open question, with what was not checked under `Not verified`. A confidence score is not an evidence level and never appears here.

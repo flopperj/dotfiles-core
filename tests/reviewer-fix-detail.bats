@@ -112,6 +112,9 @@ setup() {
     local f
     grep -qF -- 'is a bare `path:line` at the head sha, never a permalink: the comment is already anchored to its line' "$FRAGMENT" || return 1
     ! grep -qF -- "report entry's first line carry the link" "$FRAGMENT" || return 1
+    for f in "$FRAGMENT" "$RANGER_SKILL" "$SCOUT_SKILL"; do
+        grep -qF -- 'In the block and in those indented lines, a line that exists only in the base version (a removed line, or the base version a `Ruled out` line cites) is written `path:line (base)`; an entry'"'"'s leading location stays as the report writes it.' "$f" || { echo "base location rule missing in $f"; return 1; }
+    done
     for f in "$RANGER_AGENT" "$SCOUT_AGENT"; do
         grep -qF -- 'The fix-detail lines are the exception: they name bare `path:line` locations, not permalinks' "$f" || { echo "exception missing in $f"; return 1; }
     done
@@ -120,7 +123,7 @@ setup() {
 @test "the when-to-include rows are whole, in order, and the first match decides" {
     local rows expected first table
     expected='| the tone is minimal (§ TONE-CALIBRATION) | none |
-| a finding the review'"'"'s verification dropped (refuted, intentional, out of scope, or a blocker the confirmation pass dismissed) that the user keeps at the gate | none |
+| a finding the review'"'"'s verification dropped (refuted, intentional, out of scope, or a blocker the confirmation pass dismissed), kept by the user at a gate or reported with no gate | none |
 | a Blocker or an Important finding | always |
 | a Suggestion whose trace holds something the anchored lines do not show: a `path:line` outside the comment'"'"'s anchor, a `Ruled out` line, or a `Not verified` line | yes |
 | any other Suggestion | none |'
