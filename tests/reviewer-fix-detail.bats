@@ -343,6 +343,12 @@ setup() {
     grep -qF 'so a review finding is dispatched only from a report in this session.' "$BABYSIT" || return 1
     grep -qF 'When Step 5 reused the stored review, complete or not, and its report is not in this session, dispatch no review finding this tick and change nothing stored; the loop does not review that SHA again on its own.' "$BABYSIT" || return 1
     grep -qF 'A CI failure is still dispatched, and its own fingerprint is then the whole set before the dispatch (item 3).' "$BABYSIT" || return 1
+    grep -qF 'Both values are JSON arrays of the `fp-` tokens `babysit-gate.sh fingerprint` prints, such as `'"'"'["fp-1138018491"]'"'"'`, and an empty set, none stored included, is `[]`.' "$BABYSIT" || return 1
+    grep -qF '`converged?` refuses a value that is not a JSON array of strings: it exits 1 and prints neither token, which means this PR'"'"'s stored record or this call is malformed.' "$BABYSIT" || return 1
+    grep -qF 'A refusal is never convergence: dispatch nothing for this PR this tick, mark `needs-human` and report `#NNN needs-human — convergence check refused: <the script'"'"'s message, if any>`.' "$BABYSIT" || return 1
+    grep -qF 'converged? --prior '"'"'["fp-1138018491"]'"'"' --surviving '"'"'["fp-1138018491"]'"'"'` (the `unit-tests` fingerprint, before the dispatch and after it)' "$BABYSIT" || return 1
+    [ "$("$DOTFILES_DIR/.claude/skills/babysit-prs/scripts/babysit-gate.sh" fingerprint --file ci --category ci-failure --claim unit-tests)" = fp-1138018491 ] || return 1
+    ! grep -qF -- '--prior <fp-before>' "$BABYSIT" || return 1
     grep -qF 'When the stored review has blockers, report `#NNN: <n> blockers not dispatched — their report is not in this session`, and say how it clears: a new commit, or the user asking for this SHA to be reviewed again (§ A held review), which is not offered for a hold only a person can clear. Never dispatch a finding from memory.' "$BABYSIT" || return 1
     ! grep -qF 'review again at that SHA first' "$BABYSIT" || return 1
     ! grep -qF 'reviews again first' "$BABYSIT" || return 1

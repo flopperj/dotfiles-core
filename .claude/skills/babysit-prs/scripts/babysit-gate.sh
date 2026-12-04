@@ -30,8 +30,9 @@
 #                      DELIBERATELY IGNORED — it never affects the token)
 #                      --entry is a review blocker's issue description; what varies between reviews of the same finding is removed first (_entry_core)
 #                      --claim is any other text, such as a CI check name, and is only normalized
-#   converged?    --prior <fps-json> --surviving <fps-json>
-#                   -> "CONVERGED" | "STOP:non-convergence"
+#   converged?    --prior <fp-array> --surviving <fp-array>
+#                   -> "CONVERGED" | "STOP:non-convergence"; each value a JSON
+#                      array of fp- strings, anything else refused (exit 1)
 #   settle?       --pr <facts> --flags <flags>   -> "SETTLE" | "WATCHING"
 #   rearm?        --last <last_review-json> --pr <facts>
 #                   -> "REARM:<signal>" | "STAY-SETTLED"
@@ -635,27 +636,35 @@ cmd_fingerprint() {
 #   A blocker present BEFORE a fix that is STILL present after survived the
 #   dispatch. >=1 surviving prior fingerprint => STOP (non-convergence). A fresh
 #   blocker not in the prior set is progress, not non-convergence.
+#   A value that is not a JSON array of strings, an absent one included, is
+#   refused rather than read as an empty set: a malformed set must never come
+#   out as CONVERGED.
 # ===========================================================================
 cmd_converged() {
     _parse_args "$@"
-    local prior="${FLAG_prior:-[]}" surviving="${FLAG_surviving:-[]}"
+    local prior="$FLAG_prior" surviving="$FLAG_surviving"
+    _fp_array "$prior" \
+        || _die "converged?: --prior must be a JSON array of fingerprint strings"
+    _fp_array "$surviving" \
+        || _die "converged?: --surviving must be a JSON array of fingerprint strings"
 
     # Count surviving fingerprints that were also in the prior set.
     local overlap
     overlap="$(jq -n \
         --argjson prior "$prior" \
         --argjson surviving "$surviving" \
-        '[ $surviving[] | select( . as $s | $prior | index($s) ) ] | length' \
-        2>/dev/null || echo 0)"
-    case "$overlap" in
-        ''|*[!0-9]*) overlap=0 ;;
-    esac
+        '[ $surviving[] | select( . as $s | $prior | index($s) ) ] | length')" \
+        || _die "converged?: could not compare the fingerprint sets"
 
     if [ "$overlap" -ge 1 ]; then
         printf 'STOP:non-convergence\n'
         return 0
     fi
     printf 'CONVERGED\n'
+}
+
+_fp_array() {
+    jq -en --argjson v "$1" '$v | type == "array" and all(.[]; type == "string")' >/dev/null 2>&1
 }
 
 # ===========================================================================

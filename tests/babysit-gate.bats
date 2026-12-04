@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+bats_require_minimum_version 1.5.0
 # RED-phase unit tests for the /babysit-prs deterministic decision core:
 #   .claude/skills/babysit-prs/scripts/babysit-gate.sh
 #
@@ -1009,6 +1010,46 @@ deploy [GAP]|fp-2511592672
 smoke (finder: nightly)|fp-3154999121
 TOKENS
     [ "$(_fpc 'Test  (ubuntu-latest)')" = "$(_fpc 'test (ubuntu-latest)')" ]
+}
+
+@test "converged?: refuses a value that is not a JSON array of strings, on either side" {
+    local v
+    for v in 'fp-1' '"fp-1"' '{"fp":"fp-1"}' '[1,2]' '["fp-1",2]' '[["fp-1"]]' 'null' '[] []' ''; do
+        run --separate-stderr "$GATE" converged? --prior "$v" --surviving '["fp-1"]'
+        [ "$status" -eq 1 ] || { echo "prior accepted: $v"; return 1; }
+        [ -z "$output" ] || { echo "prior printed a token: $v"; return 1; }
+        [[ "$stderr" == *"--prior must be a JSON array of fingerprint strings"* ]] || { echo "prior message: $v"; return 1; }
+        run --separate-stderr "$GATE" converged? --prior '["fp-1"]' --surviving "$v"
+        [ "$status" -eq 1 ] || { echo "surviving accepted: $v"; return 1; }
+        [ -z "$output" ] || { echo "surviving printed a token: $v"; return 1; }
+        [[ "$stderr" == *"--surviving must be a JSON array of fingerprint strings"* ]] || { echo "surviving message: $v"; return 1; }
+    done
+    run --separate-stderr "$GATE" converged? --surviving '["fp-1"]'
+    [ "$status" -eq 1 ] || return 1
+    [ -z "$output" ] || return 1
+    [[ "$stderr" == *"--prior must be a JSON array of fingerprint strings"* ]] || return 1
+    run --separate-stderr "$GATE" converged? --prior '["fp-1"]'
+    [ "$status" -eq 1 ] || return 1
+    [ -z "$output" ] || return 1
+    [[ "$stderr" == *"--surviving must be a JSON array of fingerprint strings"* ]] || return 1
+    run --separate-stderr "$GATE" converged? --surviving '["fp-1"]' --prior
+    [ "$status" -eq 1 ] || return 1
+    [ -z "$output" ] || return 1
+    run --separate-stderr "$GATE" converged? --prior '["fp-1"]' --surviving
+    [ "$status" -eq 1 ] || return 1
+    [ -z "$output" ]
+}
+
+@test "converged?: an empty array on either side is CONVERGED" {
+    run "$GATE" converged? --prior '[]' --surviving '["fp-1"]'
+    [ "$status" -eq 0 ] || return 1
+    [ "$output" = CONVERGED ] || return 1
+    run "$GATE" converged? --prior '["fp-1"]' --surviving '[]'
+    [ "$status" -eq 0 ] || return 1
+    [ "$output" = CONVERGED ] || return 1
+    run "$GATE" converged? --prior '[]' --surviving '[]'
+    [ "$status" -eq 0 ] || return 1
+    [ "$output" = CONVERGED ]
 }
 
 @test "converged?: >=1 surviving fingerprint => STOP (non-convergence early stop)" {
