@@ -342,7 +342,6 @@ setup() {
     grep -qF 'the blocking findings as the report writes them, fix-detail lines included' "$BABYSIT" || return 1
     grep -qF 'so a review finding is dispatched only from a report in this session.' "$BABYSIT" || return 1
     grep -qF 'When Step 5 reused the stored review, complete or not, and its report is not in this session, dispatch no review finding this tick and change nothing stored; the loop does not review that SHA again on its own.' "$BABYSIT" || return 1
-    grep -qF 'A CI failure is still dispatched, and its own fingerprint is then the whole set before the dispatch (item 3).' "$BABYSIT" || return 1
     grep -qF 'Both values are JSON arrays of the `fp-` tokens `babysit-gate.sh fingerprint` prints, such as `'"'"'["fp-1138018491"]'"'"'`, and an empty set, none stored included, is `[]`.' "$BABYSIT" || return 1
     grep -qF '`converged?` refuses a value that is not a JSON array of strings: it exits 1 and prints neither token, which means this PR'"'"'s stored record or this call is malformed.' "$BABYSIT" || return 1
     grep -qF 'A refusal is never convergence: dispatch nothing for this PR this tick, mark `needs-human` and report `#NNN needs-human — convergence check refused: <the script'"'"'s message, if any>`.' "$BABYSIT" || return 1
@@ -364,6 +363,14 @@ setup() {
     grep -qF "On the swarm's \`team-lead-waves\` workflow path, the team-lead result keeps only a one-paragraph \`summary\` of the review" "$CYRUS_SKILL" || return 1
     grep -qF '(the gate'"'"'s `fix` hand-off, the PR-watching loop, the implementer'"'"'s swarm report)' "$FRAGMENT" || return 1
     ! grep -qF '(a fix hand-off, a loop)' "$FRAGMENT"
+}
+
+@test "a dispatch that sent only a red check states the convergence check's known limit" {
+    local gate="$DOTFILES_DIR/.claude/skills/babysit-prs/scripts/babysit-gate.sh"
+    grep -qF 'A CI failure is still dispatched. **A known limit:** when the fingerprint of a review finding held here is still in the set before the dispatch that item 3 compares, and that finding survives the next review, the check reports non-convergence and the PR is marked `needs-human`, though this dispatch did not send that finding.' "$BABYSIT" || return 1
+    [ "$("$gate" 'converged?' --prior '["fp-ci","fp-held"]' --surviving '["fp-held"]')" = STOP:non-convergence ] || return 1
+    [ "$("$gate" 'converged?' --prior '["fp-ci"]' --surviving '["fp-held"]')" = CONVERGED ] || return 1
+    ! grep -qF 'its own fingerprint is then the whole set before the dispatch' "$BABYSIT"
 }
 
 @test "the swarm limit holds: the team-lead-waves result has no field for the reviewer's entries" {
