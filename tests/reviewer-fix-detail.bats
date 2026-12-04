@@ -114,7 +114,9 @@ setup() {
     ! grep -qF -- "report entry's first line carry the link" "$FRAGMENT" || return 1
     for f in "$FRAGMENT" "$RANGER_SKILL" "$SCOUT_SKILL"; do
         grep -qF -- 'In the block and in those indented lines, a line that exists only in the base version (a removed line, or the base version a `Ruled out` line cites) is written `path:line (base)`; an entry'"'"'s leading location stays as the report writes it.' "$f" || { echo "base location rule missing in $f"; return 1; }
+        grep -qF -- 'the `path:line` locations the trace confirmed at the head sha, and any line that exists only in the base version, written `path:line (base)` as above.' "$f" || { echo "evidence form missing in $f"; return 1; }
     done
+    ! grep -qF -- 'the `path:line` locations the trace confirmed at the head sha. The level' "$FRAGMENT" || return 1
     for f in "$RANGER_AGENT" "$SCOUT_AGENT"; do
         grep -qF -- 'The fix-detail lines are the exception: they name bare `path:line` locations, not permalinks' "$f" || { echo "exception missing in $f"; return 1; }
     done
