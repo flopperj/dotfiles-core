@@ -292,6 +292,12 @@ setup() {
 @test "consumers read the visible text, fingerprint the issue only and hand the lines on" {
     grep -qF 'from its visible text only: a collapsed fix-detail block under it' "$REVIEW_RESPOND" || return 1
     grep -qF -- '--entry <text>`' "$BABYSIT" || return 1
+    grep -qF '`babysit-gate.sh fingerprint --file <path> --category review --entry <text>`' "$BABYSIT" || return 1
+    grep -qF '`--file` is the repository path the entry'"'"'s leading `[path:line]` or permalink names, without the line, or `pr` when the entry names no file.' "$BABYSIT" || return 1
+    grep -qF '`--category` is always `review`: the reviewers'"'"' report gives an entry no category of its own' "$BABYSIT" || return 1
+    ! grep -qF -- '--category <cat>' "$BABYSIT" || return 1
+    grep -qF '(clean, N blockers with their issue descriptions, or `review incomplete: <reason>`)' "$BABYSIT" || return 1
+    ! grep -qF 'with their categories' "$BABYSIT" || return 1
     grep -qF 'without the suggested fix that follows it' "$BABYSIT" || return 1
     grep -qF 'The script removes only what it can identify as changing between reviews of the same finding: a leading list marker, a leading `[path:line]` or permalink, `http://` and `https://` URLs, each ending at a space or at the first character outside printable ASCII, the reviewers'"'"' bracketed tags, a confidence, verdict or `(already raised by <author>)` note and everything after it, and line references written as `#LNN`, or as `dir/file.ext:NN` outside a URL of another scheme;' "$BABYSIT" || return 1
     grep -qF 'it keeps link text, what follows a URL from its first character outside printable ASCII, `line NN`, ports, in a URL of any other scheme too, and every other number' "$BABYSIT" || return 1
