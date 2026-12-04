@@ -822,7 +822,7 @@ _fpc() {
         a="$(_fpe "Bug x (finder: $tok y)")" || return 1
         [ "$a" = "$want" ] || { echo "kept a note: $tok"; return 1; }
     done
-    for tok in range traced_x inferredly; do
+    for tok in range traced_x inferredly ran2 traced2 inferred2; do
         a="$(_fpe "Bug x (finder: $tok y)")" || return 1
         [ "$a" != "$want" ] || { echo "cut a non-level: $tok"; return 1; }
     done
@@ -842,6 +842,13 @@ _fpc() {
     [ "$b" = "$plain" ] || return 1
     a="$(_fpe '- [a.sh:12](https://example.test/y#L12 Timeout ignored')" || return 1
     [ "$a" = "$(_fpe 'Timeout ignored')" ] || return 1
+    a="$(_fpe $'- [a.sh:12](https://example.test/y#L12\tTimeout ignored')" || return 1
+    b="$(_fpe $'- [a.sh:12](https://example.test/y#L12\tDeadline ignored')" || return 1
+    [ "$a" = "$(_fpe 'Timeout ignored')" ] || return 1
+    [ "$a" != "$b" ] || return 1
+    a="$(_fpe $'- [a.sh:12](https://example.test/y\xc3\xa9Timeout ignored')" || return 1
+    b="$(_fpe $'- [a.sh:12](https://example.test/y\xc3\xa9Deadline ignored')" || return 1
+    [ "$a" != "$b" ] || return 1
     a="$(_fpe '- [src/a.ts:12](https://example.test/a)(already raised by alice)')" || return 1
     b="$(_fpe '- [src/a.ts:40](https://example.test/b)(already raised by alice)')" || return 1
     [ "$a" != "$b" ]

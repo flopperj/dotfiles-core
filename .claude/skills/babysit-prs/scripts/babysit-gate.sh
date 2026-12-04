@@ -537,7 +537,7 @@ cmd_flake_tick() {
 _entry_core() {
     printf '%s\n' "$1" | LC_ALL=C awk '
     function is_level(l) {
-        return l ~ /^ran[^a-z0-9_]/ || l ~ /^traced[^a-z0-9_]/ || l ~ /^inferred[^a-z0-9_]/ || l == "ran" || l == "traced" || l == "inferred"
+        return l ~ /^ran[^a-z0-9_]/ || l ~ /^traced[^a-z0-9_]/ || l ~ /^inferred[^a-z0-9_]/
     }
     NR == 1 {
         s = " " $0 " "
