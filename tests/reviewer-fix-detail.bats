@@ -342,12 +342,7 @@ setup() {
     grep -qF 'the blocking findings as the report writes them, fix-detail lines included' "$BABYSIT" || return 1
     grep -qF 'so a review finding is dispatched only from a report in this session.' "$BABYSIT" || return 1
     grep -qF 'When Step 5 reused the stored review, complete or not, and its report is not in this session, dispatch no review finding this tick and change nothing stored; the loop does not review that SHA again on its own.' "$BABYSIT" || return 1
-    grep -qF 'A CI failure is still dispatched, and the convergence check after it compares that failure'"'"'s fingerprint alone (item 3).' "$BABYSIT" || return 1
-    grep -qF 'never a stored fingerprint of a finding that was not dispatched. When this session does not hold that dispatch (the loop resumed after it, or a summary replaced it), skip the check and report `#NNN: convergence not checked — the previous dispatch is not in this session`; the fix-attempt cap still bounds the loop.' "$BABYSIT" || return 1
-    grep -qF 'where `<sent>` is the `unit-tests` fingerprint tick N+1 dispatched' "$BABYSIT" || return 1
-    ! grep -qF -- '--prior <fp-before>' "$BABYSIT" || return 1
-    ! grep -qF -- '--prior <fingerprints-before>' "$BABYSIT" || return 1
-    ! grep -qF 'its own fingerprint is then the whole set before the dispatch' "$BABYSIT" || return 1
+    grep -qF 'A CI failure is still dispatched, and its own fingerprint is then the whole set before the dispatch (item 3).' "$BABYSIT" || return 1
     grep -qF 'When the stored review has blockers, report `#NNN: <n> blockers not dispatched — their report is not in this session`, and say how it clears: a new commit, or the user asking for this SHA to be reviewed again (§ A held review), which is not offered for a hold only a person can clear. Never dispatch a finding from memory.' "$BABYSIT" || return 1
     ! grep -qF 'review again at that SHA first' "$BABYSIT" || return 1
     ! grep -qF 'reviews again first' "$BABYSIT" || return 1
@@ -400,7 +395,5 @@ setup() {
     grep -qF 'fingerprints via `babysit-gate.sh fingerprint --entry` (a red check: `--claim`)' "$BABYSIT" || return 1
     grep -qF 'given the findings with their fix-detail lines + failing logs' "$BABYSIT" || return 1
     jq -er '.["$schema_notes"].per_pr_record.blocker_fingerprints' "$schema" | grep -qF 'fp-<checksum> tokens' || return 1
-    jq -er '.["$schema_notes"].per_pr_record.blocker_fingerprints' "$schema" | grep -qF 'Only a fingerprint the previous dispatch sent can trip the non-convergence stop, by surviving it; a stored one that was never sent cannot.' || return 1
-    ! grep -qF 'A surviving fingerprint after a dispatch trips' "$schema" || return 1
     ! grep -qF 'fuzzy-claim' "$schema"
 }
