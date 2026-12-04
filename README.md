@@ -254,11 +254,11 @@ The submodule SHA pin is intentional — your overlay records exactly which vers
 | `/overlay-init` | Scaffold a new overlay or extend an existing one (add skill / fragment / context section) |
 | `/performance-review` | Draft an evidence-backed self-review from Jira, GitHub, and tooling contributions into the company template |
 | `/pr-create-from-commits` | Create a PR from recent commits, with the title and body written and checked to the repo's template and conventions (contributor docs, commitlint and CI title checks, recent merged PRs); Merge order section for repo-split PRs; evidence by change type and a hygiene check before the PR is created |
-| `/ranger-reviewer` | Staff-level PR review: one finder per angle in parallel (correctness, breaking inputs, parity, fail-open, impact, tests, conventions), a coverage check that names any unread file or unrun angle and blocks a ready verdict (generated files are checked for hand edits only), and an independent skeptic pass that tries to refute each finding (Opus-tier) |
+| `/ranger-reviewer` | Staff-level PR review: one finder per angle in parallel (correctness, breaking inputs, parity, fail-open, impact, tests, conventions), a coverage check that names any unread file or unrun angle and blocks a ready verdict (generated files are checked for hand edits only), an independent skeptic pass that tries to refute each finding, and a collapsed fix-detail block under inline comments (Opus-tier) |
 | `/record-demo` | Record a background browser demo (choreographed cursor, captions, auto-trim) or a before/after pair, and embed it in the PR description |
 | `/review-context` | Generate a per-project llms.txt for reviewer context |
 | `/review-respond` | Post a per-review-round summary to a PR: each thread's outcome mapped to commits, extra commits, and test/lint/typecheck results at HEAD — summarize-only, approval-gated |
-| `/scout-reviewer` | PR review with parallel analysis and confidence scoring (Sonnet-tier) |
+| `/scout-reviewer` | PR review with parallel analysis, confidence scoring and a collapsed fix-detail block under inline comments (Sonnet-tier) |
 | `/self-evaluate` | Self-evaluate the dotfiles repo (overlay or core) for health and engineering quality |
 | `/smart-compact` | Topic-aware /compact — choose what survives the context summary |
 | `/smart-statusline` | Terminal statusline: model, cost, context usage bar |

@@ -2,8 +2,9 @@
 # babysit-gate.sh — the deterministic decision core for the /babysit-prs skill.
 #
 # Every subcommand is a PURE function: JSON/args in, a decision token + reason on
-# stdout, exit 0, NO side effects. The script never touches gh / Slack / git —
-# the SKILL.md Actor prose owns all I/O. This file only decides. jq is required.
+# stdout, exit 0 (1, with a message on stderr, on an error), NO side effects.
+# The script never touches gh / Slack / git — the SKILL.md Actor prose owns all
+# I/O. This file only decides. jq is required.
 #
 # WHY the gate is shaped this way (the precedence flip — read before editing):
 #   Merge eligibility USED to be "authored_by_me OR explicitly_named". It is NOW
@@ -15,7 +16,7 @@
 #   held only by the SIZE blast-radius signal (never by foreign-authorship), since
 #   approving others' PRs is the entire point.
 #
-# Subcommands (each pure; token + reason on stdout; exit 0):
+# Subcommands (each pure; token + reason on stdout; exit 0, or 1 on an error):
 #   decide        --action <comment|approve|fix|merge> --pr <facts> --flags <flags>
 #                   -> "ALLOW" | "HOLD:<reason>"
 #   merge-gate    --pr <facts>            -> "ALLOW" | "HOLD:<condition>"
@@ -113,11 +114,12 @@ _parse_args() {
             --claim)        FLAG_claim="${2:-}";         shift 2 ;;
             --entry)        FLAG_entry="${2:-}";         shift 2 ;;
             # --line is accepted for CALLER CONVENIENCE (a blocker's line number
-            # is natural to pass alongside file/category/claim) but is DELIBERATELY
-            # IGNORED by fingerprint: the token is defined to be line-independent
-            # (a finding that moved lines after an edit is the same finding), so
-            # accepting the value without using it lets tests actually exercise
-            # and prove that independence instead of asserting it by omission.
+            # is natural to pass alongside file, category and entry or claim) but
+            # is DELIBERATELY IGNORED by fingerprint: the token is defined to be
+            # line-independent (a finding that moved lines after an edit is the
+            # same finding), so accepting the value without using it lets tests
+            # actually exercise and prove that independence instead of asserting
+            # it by omission.
             # --line's value is intentionally discarded, not stored: fingerprint
             # accepts --line for caller convenience but never reads it — the
             # token is defined to be line-independent (see cmd_fingerprint).

@@ -18,8 +18,9 @@ user-invocable: true
   LINT_FILES, so CI keeps them clean; you can also run them directly:
       shellcheck .claude/skills/babysit-prs/scripts/*.sh
   Each babysit-gate.sh subcommand is a pure function (JSON/args in → decision token +
-  reason on stdout, exit 0, no side effects); all gh/Slack/git mutations are owned by the
-  Actor prose in this file, never by the scripts.
+  reason on stdout, exit 0, or 1 with a message on stderr on an error; no side
+  effects); all gh/Slack/git mutations are owned by the Actor prose in this file,
+  never by the scripts.
 -->
 
 ## When to Use
@@ -282,10 +283,10 @@ Every gate `HOLD:<reason>` the Actor echoes inline is *also* stored in the per-P
 - [ ] Gate-facts `--pr` blob assembled once per PR from the Watcher read + CI classification; the same blob passed to every gate call
 - [ ] Human-deference checked via `babysit-gate.sh defer?` (four signals, self/bot-filtered, claim reactions included); `HOLD:human-engaged` holds the loop's action for the tick (distinct from the permanent `CHANGES_REQUESTED` merge veto)
 - [ ] Review run only when the Step 5 table says so (no stored review, a moved SHA or the user asking, a record with no `complete` field); dispatched via `/code-auditor` in autonomous mode (never a bespoke reviewer), in this context, not in a subagent; a review at the same SHA, complete or not, reused and not repeated unless the user asks; a finding whose report is not in this session not dispatched (Step 6 item 4)
-- [ ] Blocking findings reduced to line-number-independent fingerprints via `babysit-gate.sh fingerprint`
+- [ ] Blocking findings reduced to line-number-independent fingerprints via `babysit-gate.sh fingerprint --entry` (a red check: `--claim`)
 - [ ] `review_complete` set from the reviewer's result (a hold entry at the head of Blockers, a verdict of `INCOMPLETE` or `DELTA ONLY`, or no report → false); the entry never counted as a blocker, never fingerprinted, never fixed; the hold's reasons stored word for word, and the held-review report chosen by the class read from them
 - [ ] Fix (`--fix` only) behind the flake guard (same name-matched check `>= 2`), the attempt bound (default 3, `--max-fix-attempts` overrides), and the non-convergence early stop (`babysit-gate.sh converged?` → `STOP` marks `needs-human` immediately)
-- [ ] Cyrus is the only agent dispatched to write fix code, given findings + failing logs (`gh run view --log-failed` / Jenkins MCP); a human commit resets `fix_attempts` + fingerprints, a Cyrus commit does not
+- [ ] Cyrus is the only agent dispatched to write fix code, given the findings with their fix-detail lines + failing logs (`gh run view --log-failed` / Jenkins MCP); a human commit resets `fix_attempts` + fingerprints, a Cyrus commit does not
 - [ ] Approve (`--approve` only) via `babysit-gate.sh decide --action approve`; held only by the **size/files** blast-radius signal, never foreign-authorship; posted peer-toned + 🤖-marked, once per head SHA (`auto-approve?` dedup)
 - [ ] Merge (`--merge` only) via `babysit-gate.sh decide --action merge` (six-condition gate AND blast-radius `!= high`); a foreign clean PR HOLDs via the blast-radius clause and is reported "merge-ready, awaiting your OK"; on HOLD the **blocking condition is named**; squash when allowed else repo default (`--merge-method` overrides)
 - [ ] Settle / re-arm via `babysit-gate.sh settle?` / `rearm?`; settled PRs get only the cheap `gh pr view` poll; a `reviewDecision` re-arm merges the tick after a human clears `CHANGES_REQUESTED`
@@ -296,7 +297,7 @@ Every gate `HOLD:<reason>` the Actor echoes inline is *also* stored in the per-P
 
 ## Tools
 
-- **`scripts/babysit-gate.sh`** — the tested decision core. Subcommands: `decide` (the reversibility × blast-radius gate), `merge-gate`, `blast-radius`, `flake-tick`, `fingerprint`, `converged?`, `settle?`, `rearm?`, `auto-approve?`, `defer?`, `stop?`, `since-ts` (the first Slack scan's bound), `claim?` (claimed or settled per the discovering message's reactions and replies). Every subcommand is a pure function (JSON/args in → token + reason on stdout, exit 0, no side effects). Shellchecked by `make lint` (via the `.claude/skills/*/scripts/*.sh` glob); its behavior is covered by `tests/babysit-gate.bats`.
+- **`scripts/babysit-gate.sh`** — the tested decision core. Subcommands: `decide` (the reversibility × blast-radius gate), `merge-gate`, `blast-radius`, `flake-tick`, `fingerprint`, `converged?`, `settle?`, `rearm?`, `auto-approve?`, `defer?`, `stop?`, `since-ts` (the first Slack scan's bound), `claim?` (claimed or settled per the discovering message's reactions and replies). Every subcommand is a pure function (JSON/args in → token + reason on stdout, exit 0, or 1 with a message on stderr on an error; no side effects). Shellchecked by `make lint` (via the `.claude/skills/*/scripts/*.sh` glob); its behavior is covered by `tests/babysit-gate.bats`.
 - **`scripts/babysit-state.sh`** — the per-run JSON state store: `state-init`, `state-load` (resume-match), `state-read-pr`, `state-write-pr`, `state-set-run`. Atomic write-temp-then-rename (refuses to commit empty content); single-writer per tick (no locking). Shellchecked by `make lint`; covered by `tests/babysit-state.bats`.
 - **`data/state-schema.json`** — documents and round-trip-fixtures the per-run state shape.
 - **`gh` CLI** — `gh api user` (login), `gh pr view --json` (the one read per PR), `gh api repos/.../branches/.../protection` (required checks), `gh run view --log-failed` (failing logs), `gh pr review --approve`, `gh pr merge`, `gh api repos/{owner}/{repo}` (allowed merge methods).

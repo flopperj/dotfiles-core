@@ -11,7 +11,7 @@
 # CLI CONTRACT these tests pin (implementer honors this in Step 3):
 #   babysit-gate.sh <subcommand> [flags]
 #   Every subcommand is a PURE function: JSON/args in, a decision token + reason
-#   on stdout, exit 0, NO side effects (no gh/Slack/git — the SKILL.md Actor
+#   on stdout, exit 0 (1 on an error), NO side effects (no gh/Slack/git — the SKILL.md Actor
 #   prose owns all I/O). jq is available.
 #
 #   decide       --action <comment|approve|fix|merge> --pr <facts> --flags <flags>
@@ -283,7 +283,7 @@ _decide() {
 #    threshold, when the true decimal value 450 is over it -> a large PR
 #    fails open as "low"/ALLOW. Worse, "0800" is not a valid octal literal at
 #    all and CRASHES the arithmetic (bash: value too great for base), which
-#    breaks the gate's own contract that every subcommand exits 0 with a
+#    breaks the gate's own contract that a valid call exits 0 with a
 #    token, never a bare crash.
 # ===========================================================================
 

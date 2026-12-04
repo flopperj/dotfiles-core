@@ -349,6 +349,19 @@ setup() {
     [ "$(grep -c -F -- '- [as Scout wrote them, with fix-detail lines per § FIX-DETAIL]' "$SCOUT_SKILL")" -eq 2 ]
 }
 
-@test "README lists the fix-detail fragment among the shared reviewer blocks" {
-    grep -F '`_shared/reviewer-blocks/`' "$README" | grep -qF 'intent and prior comments, fix detail)'
+@test "README and the loop's documentation keep up with the fix-detail lines and the gate's exit status" {
+    local gate_sh="$DOTFILES_DIR/.claude/skills/babysit-prs/scripts/babysit-gate.sh"
+    local gate_bats="$DOTFILES_DIR/tests/babysit-gate.bats"
+    local schema="$DOTFILES_DIR/.claude/skills/babysit-prs/data/state-schema.json"
+    grep -F '`_shared/reviewer-blocks/`' "$README" | grep -qF 'intent and prior comments, fix detail)' || return 1
+    grep -F '| `/ranger-reviewer` |' "$README" | grep -qF 'a collapsed fix-detail block under inline comments' || return 1
+    grep -F '| `/scout-reviewer` |' "$README" | grep -qF 'a collapsed fix-detail block under inline comments' || return 1
+    [ "$(grep -cF 'exit 0, or 1 with a message on stderr on an error' "$BABYSIT")" -eq 2 ] || return 1
+    ! grep -qiF 'exit 0, no side effects' "$BABYSIT" "$gate_sh" "$gate_bats" || return 1
+    ! grep -qF 'reason on stdout; exit 0)' "$gate_sh" || return 1
+    ! grep -qF 'every subcommand exits 0' "$gate_bats" || return 1
+    grep -qF 'fingerprints via `babysit-gate.sh fingerprint --entry` (a red check: `--claim`)' "$BABYSIT" || return 1
+    grep -qF 'given the findings with their fix-detail lines + failing logs' "$BABYSIT" || return 1
+    jq -er '.["$schema_notes"].per_pr_record.blocker_fingerprints' "$schema" | grep -qF 'fp-<checksum> tokens' || return 1
+    ! grep -qF 'fuzzy-claim' "$schema"
 }
