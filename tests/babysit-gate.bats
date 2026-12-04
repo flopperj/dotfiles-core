@@ -776,6 +776,39 @@ _fpc() {
     [ "$a" = "$b" ]
 }
 
+@test "fingerprint --entry: a note is cut whatever stands before its parenthesis" {
+    local want e a b c
+    want="$(_fpe 'User may be null before use')" || return 1
+    for e in \
+        'User may be null before use(Scout confidence: 85)' \
+        'User may be null before use(Scout confidence: 92, Ranger: CONFIRMED)' \
+        $'User may be null before use\t(Scout confidence: 85)' \
+        $'User may be null before use\xc2\xa0(Scout confidence: 92)' \
+        'User may be null before use((Scout confidence: 85)' \
+        'User may be null before use(already raised by alice)' \
+        'User may be null before use(finder: traced, skeptic: CONFIRMED)' \
+        'User may be null before use(finder: ran, skeptic: CONFIRMED)' \
+        'User may be null before use (finder: inferred, skeptic: REFUTED)' \
+        'User may be null before use (finder:traced, skeptic: CONFIRMED)' \
+        'User may be null before use (finder:  traced, skeptic: CONFIRMED)' \
+        $'User may be null before use (finder:\ttraced, skeptic: CONFIRMED)' \
+        'User may be null before use (finder: `traced`, skeptic: CONFIRMED)'; do
+        a="$(_fpe "$e")" || return 1
+        [ "$a" = "$want" ] || { echo "kept a note: $e"; return 1; }
+    done
+    a="$(_fpe 'User may be null see https://example.test/a(Scout confidence: 85)')" || return 1
+    b="$(_fpe 'User may be null see https://example.test/b(Scout confidence: 92)')" || return 1
+    c="$(_fpe 'User may be null see')" || return 1
+    [ "$a" = "$c" ] || return 1
+    [ "$b" = "$c" ] || return 1
+    a="$(_fpe '- [src/a.ts:12] `fetch()`(no timeout) blocks the loop(Scout confidence: 92)')" || return 1
+    [ "$a" = "$(_fpe '- [src/a.ts:12] `fetch()`(no timeout) blocks the loop')" ] || return 1
+    export LC_ALL=C.UTF-8
+    want="$(_fpe 'User may be null before use')" || return 1
+    a="$(_fpe $'User may be null before use\xc2\xa0(Scout confidence: 92)')" || return 1
+    [ "$a" = "$want" ]
+}
+
 @test "fingerprint --entry: the reviewers' bracketed tags are dropped" {
     local want got tag a b
     want="$(_fpe '- [src/app.ts:12] User may be null before use')" || return 1
@@ -890,6 +923,9 @@ Calling save (the new helper) drops the draft (Scout confidence: 92, Ranger: CON
 Calling save (the new helper) drops the draft (finder: traced, skeptic: CONFIRMED)|Calling save (the old helper) leaks the token (finder: traced, skeptic: CONFIRMED)
 Calling save (the new helper) drops the draft (already raised by alice)|Calling save (the old helper) leaks the token (already raised by alice)
 - [user read at src/a.ts:12 before guard](https://example.test/a) crashes the page|- [token logged at src/a.ts:12 before send](https://example.test/a) crashes the page
+`search(finder: f)` drops results|`search(finder: f)` leaks memory
+`search (finder: f)` drops results|`search (finder: f)` leaks memory
+`search(finder:f)` drops results|`search(finder:f)` leaks memory
 PAIRS
 }
 

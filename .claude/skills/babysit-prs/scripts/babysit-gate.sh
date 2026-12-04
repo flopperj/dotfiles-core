@@ -519,6 +519,11 @@ cmd_flake_tick() {
 # space goes with it; what follows from that byte on is kept, which makes a
 # finding look new when that part changes. A URL of another scheme is part of
 # the issue: a :NN inside it is a port, never a line reference.
+# A note is cut from its "(" on, whatever stands before the parenthesis: a
+# space, a tab, a non-breaking space, a word, a URL or another "(". It is known
+# by its first words: "scout confidence", "already raised by", or "finder:"
+# and an evidence level (spaces, tabs and one backtick between them allowed),
+# so a call such as search(finder: x) quoted in the issue is kept.
 # Plain POSIX awk (no alternation, intervals or brackets inside brackets) so
 # macOS awk, gawk and mawk agree. It runs byte-wise (LC_ALL=C): tolower then
 # changes only ASCII letters, so a position found in the lowered copy is the
@@ -538,14 +543,19 @@ _entry_core() {
             }
         }
         t = tolower(s); off = 0
-        while ((i = index(substr(t, off + 1), " (")) > 0) {
+        while ((i = index(substr(t, off + 1), "(")) > 0) {
             p = off + i
-            rest = substr(t, p + 2)
-            if (index(rest, "scout confidence") == 1 || index(rest, "finder:") == 1 || index(rest, "already raised by") == 1) {
+            rest = substr(t, p + 1)
+            lvl = ""
+            if (index(rest, "finder:") == 1) {
+                lvl = substr(rest, 8)
+                sub(/^[ \t]*`?/, "", lvl)
+            }
+            if (index(rest, "scout confidence") == 1 || index(rest, "already raised by") == 1 || index(lvl, "ran") == 1 || index(lvl, "traced") == 1 || index(lvl, "inferred") == 1) {
                 s = substr(s, 1, p - 1)
                 break
             }
-            off = p + 1
+            off = p
         }
         gsub(/https?:\/\/[!-~]*/, "", s)
         n = split("repo-context GAP PARTIAL INJECTION", tags, " ")
