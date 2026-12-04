@@ -721,14 +721,21 @@ _fpc() {
     [ "$c" = "$plain" ]
 }
 
-@test "fingerprint --entry: a URL inside the description is dropped" {
+@test "fingerprint --entry: a URL inside the description is dropped, and text glued to it is kept" {
     local a b
     a="$(_fpe 'User may be null before use; see https://example.test/o/r/pull/7#discussion_r1')" || return 1
     b="$(_fpe 'User may be null before use; see https://example.test/o/r/pull/9#discussion_r5')" || return 1
     [ "$a" = "$b" ] || return 1
     a="$(_fpe 'User may be null before use; see http://ghe.local/o/r/blob/0123abcd/src/a.ts#L12')" || return 1
     b="$(_fpe 'User may be null before use; see http://ghe.local/o/r/blob/89abcdef/src/a.ts#L40')" || return 1
-    [ "$a" = "$b" ]
+    [ "$a" = "$b" ] || return 1
+    a="$(_fpe '- config file https://example.com/aでnull参照が発生する')" || return 1
+    b="$(_fpe '- config file https://example.com/aでtokenがログに出る')" || return 1
+    [ "$a" != "$b" ] || return 1
+    export LC_ALL=C.UTF-8
+    a="$(_fpe '- 設定ファイル https://example.com/aでnull参照が発生する')" || return 1
+    b="$(_fpe '- 設定ファイル https://example.com/aでトークンがログに出る')" || return 1
+    [ "$a" != "$b" ]
 }
 
 @test "fingerprint --entry: a confidence, verdict or already-raised note and what follows it are dropped" {
