@@ -304,7 +304,8 @@ setup() {
     grep -qF 'from its visible text only: a collapsed fix-detail block under it' "$REVIEW_RESPOND" || return 1
     grep -qF -- '--entry <text>`' "$BABYSIT" || return 1
     grep -qF '`babysit-gate.sh fingerprint --file <path> --category review --entry <text>`' "$BABYSIT" || return 1
-    grep -qF '`--file` is the repository path the entry'"'"'s leading `[path:line]` or permalink names, without the line, or `pr` when the entry names no file.' "$BABYSIT" || return 1
+    grep -qF '`--file` is the repository path the entry'"'"'s leading `[path:line]` or permalink names, without the line; an entry with no leading location passes `pr`, even when its description names a file.' "$BABYSIT" || return 1
+    ! grep -qF 'or `pr` when the entry names no file.' "$BABYSIT" || return 1
     grep -qF '`--category` is always `review`: the reviewers'"'"' report gives an entry no category of its own' "$BABYSIT" || return 1
     ! grep -qF -- '--category <cat>' "$BABYSIT" || return 1
     grep -qF '(clean, N blockers with their issue descriptions, or `review incomplete: <reason>`)' "$BABYSIT" || return 1
@@ -322,6 +323,10 @@ setup() {
     grep -qF 'Its fingerprint is `babysit-gate.sh fingerprint --file ci --category ci-failure --claim <check name>`' "$BABYSIT" || return 1
     grep -qF 'so they are these two fixed values every tick. The check name goes in `--claim`, never `--entry`' "$BABYSIT" || return 1
     grep -qF 'a check name is not a review entry, and under `--claim` it keeps the token it had before review entries were reduced.' "$BABYSIT" || return 1
+    grep -qF 'Only the finding or check it refused is held: it is not dispatched and has no fingerprint, so it is in neither the stored set nor `--prior`.' "$BABYSIT" || return 1
+    grep -qF 'A refused finding is still counted in `last_review.blockers` when the review is stored as Step 5 says, so the merge gate holds' "$BABYSIT" || return 1
+    grep -qF 'Everything else this tick is fingerprinted, stored, dispatched and checked as the other rules say.' "$BABYSIT" || return 1
+    grep -qF 'Report `#NNN: fingerprint refused for <the entry or check name> — <the script'"'"'s message>; not dispatched`.' "$BABYSIT" || return 1
     ! grep -qF 'stay two failures' "$BABYSIT" || return 1
     grep -qF '(`fingerprint --file ci --category ci-failure --claim unit-tests`)' "$BABYSIT" || return 1
     ! grep -qF '(`--claim unit-tests`)' "$BABYSIT" || return 1
@@ -337,6 +342,7 @@ setup() {
     ! grep -qF 'reviews again first' "$BABYSIT" || return 1
     grep -qF 'Increment `fix_attempts` when Cyrus is dispatched.' "$BABYSIT" || return 1
     ! grep -qF 'Increment `fix_attempts`.' "$BABYSIT" || return 1
+    grep -qF 'A summary of a report is not the report: each entry and its fix-detail lines must be in this session as the reviewer wrote them' "$BABYSIT" || return 1
     grep -qF 'the reviewed code is the code being approved or merged. A finding whose report is not in this session is not dispatched (Step 6 item 4) |' "$BABYSIT" || return 1
     grep -qF 'Until then, a finding whose report is not in this session is not dispatched (Step 6 item 4) |' "$BABYSIT" || return 1
     grep -qF '(no stored review, a moved SHA or the user asking, a record with no `complete` field); dispatched via' "$BABYSIT" || return 1
