@@ -740,6 +740,13 @@ _fpc() {
     [ "$b" = "$want" ] || return 1
     c="$(_fpe '[src/app.ts:12] User may be null before use (already raised by alice)')" || return 1
     [ "$c" = "$want" ] || return 1
+    want="$(_fpe '- [src/a.ts:12] `fetch()` (no timeout) blocks the loop')" || return 1
+    a="$(_fpe '- [src/a.ts:12] `fetch()` (no timeout) blocks the loop (Scout confidence: 92, Ranger: CONFIRMED)')" || return 1
+    [ "$a" = "$want" ] || return 1
+    b="$(_fpe '- [src/a.ts:40] `fetch()` (no timeout) blocks the loop (finder: traced, skeptic: CONFIRMED)')" || return 1
+    [ "$b" = "$want" ] || return 1
+    c="$(_fpe '- [src/a.ts:12] `fetch()` (no timeout) blocks the loop (already raised by alice)')" || return 1
+    [ "$c" = "$want" ] || return 1
     export LC_ALL=C.UTF-8
     want="$(_fpe '- [src/a.ts:40] İstanbul bug in café')" || return 1
     c="$(_fpe '- [src/a.ts:12] İstanbul bug in café (already raised by bob)')" || return 1
