@@ -517,20 +517,29 @@ cmd_flake_tick() {
 # so only http and https URLs are removed. A URL ends at a space or at the first
 # byte that is not printable ASCII. Printable ASCII text joined to it with no
 # space goes with it; what follows from that byte on is kept, which makes a
-# finding look new when that part changes. A URL of another scheme is part of
-# the issue: a :NN inside it is a port, never a line reference.
+# finding look new when that part changes. A leading location's link target
+# ends at its own closing parenthesis (nested pairs counted), or before a space
+# or such a byte if it does not close first; text joined after that parenthesis
+# is the issue. A URL of another scheme is part of the issue: a :NN inside it is
+# a port, never a line reference.
 # A note is cut from its "(" on, whatever stands before the parenthesis: a
 # space, a tab, a non-breaking space, a word, a URL or another "(". It is known
 # by its first words: "scout confidence", "already raised by", or "finder:"
-# and an evidence level (spaces, tabs and one backtick between them allowed),
-# so a call such as search(finder: x) quoted in the issue is kept.
+# and an evidence level that ends there, before a byte that is not a letter,
+# digit or underscore (spaces, tabs and one backtick allowed before the level),
+# so a call such as search(finder: x) or lookup(finder: range) quoted in the
+# issue is kept.
 # Plain POSIX awk (no alternation, intervals or brackets inside brackets) so
 # macOS awk, gawk and mawk agree. It runs byte-wise (LC_ALL=C): tolower then
 # changes only ASCII letters, so a position found in the lowered copy is the
 # same position in the original. Other letters pass through to _normalize_claim,
 # which runs in the caller's locale.
 _entry_core() {
-    printf '%s\n' "$1" | LC_ALL=C awk 'NR == 1 {
+    printf '%s\n' "$1" | LC_ALL=C awk '
+    function is_level(l) {
+        return l ~ /^ran[^a-z0-9_]/ || l ~ /^traced[^a-z0-9_]/ || l ~ /^inferred[^a-z0-9_]/ || l == "ran" || l == "traced" || l == "inferred"
+    }
+    NR == 1 {
         s = " " $0 " "
         sub(/^[ \t]*[-*+][ \t]+/, " ", s)
         sub(/^[ \t]*[0-9]+[.)][ \t]+/, " ", s)
@@ -538,7 +547,16 @@ _entry_core() {
             loc = substr(s, 3, e - 3)
             if (loc !~ /[ \t]/ && index(loc, "://") == 0 && (loc ~ /:[0-9]+/ || loc ~ /#L[0-9]+/)) {
                 s = substr(s, e + 1)
-                if (substr(s, 1, 1) == "(" && match(s, /[ \t]/)) s = substr(s, RSTART)
+                if (substr(s, 1, 1) == "(") {
+                    d = 0
+                    for (j = 1; j <= length(s); j++) {
+                        c = substr(s, j, 1)
+                        if (c == "(") d++
+                        else if (c == ")") { if (--d == 0) { j++; break } }
+                        else if (c < "!" || c > "~") break
+                    }
+                    s = substr(s, j)
+                }
                 s = " " s
             }
         }
@@ -551,7 +569,7 @@ _entry_core() {
                 lvl = substr(rest, 8)
                 sub(/^[ \t]*`?/, "", lvl)
             }
-            if (index(rest, "scout confidence") == 1 || index(rest, "already raised by") == 1 || index(lvl, "ran") == 1 || index(lvl, "traced") == 1 || index(lvl, "inferred") == 1) {
+            if (index(rest, "scout confidence") == 1 || index(rest, "already raised by") == 1 || is_level(lvl)) {
                 s = substr(s, 1, p - 1)
                 break
             }

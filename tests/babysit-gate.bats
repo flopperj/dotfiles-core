@@ -700,9 +700,11 @@ _fpc() {
 }
 
 @test "fingerprint --entry: a leading list marker is not part of the issue" {
-    local want a b
+    local want a b c
     want="$(_fpe '- [src/app.ts:12] User may be null before use')" || return 1
     a="$(_fpe '* [src/app.ts:12] User may be null before use')" || return 1
+    c="$(_fpe '+ [src/app.ts:12] User may be null before use')" || return 1
+    [ "$c" = "$want" ] || return 1
     b="$(_fpe '1) [src/app.ts:12] User may be null before use')" || return 1
     [ "$a" = "$want" ] || return 1
     [ "$b" = "$want" ] || return 1
@@ -766,6 +768,8 @@ _fpc() {
     export LC_ALL=C.UTF-8
     want="$(_fpe '- [src/a.ts:40] İstanbul bug in café')" || return 1
     c="$(_fpe '- [src/a.ts:12] İstanbul bug in café (already raised by bob)')" || return 1
+    [ "$c" = "$want" ] || return 1
+    c="$(_fpe '- [src/a.ts:12] İstanbul bug in café(already raised by bob)')" || return 1
     [ "$c" = "$want" ]
 }
 
@@ -807,6 +811,61 @@ _fpc() {
     want="$(_fpe 'User may be null before use')" || return 1
     a="$(_fpe $'User may be null before use\xc2\xa0(Scout confidence: 92)')" || return 1
     [ "$a" = "$want" ]
+}
+
+@test "fingerprint --entry: an evidence level after finder: counts only when it ends there" {
+    local want tok a
+    a="$(_fpe 'lookup(finder: range) breaks sort')" || return 1
+    [ "$a" != "$(_fpe 'lookup(finder: range) breaks auth')" ] || return 1
+    want="$(_fpe 'Bug x')" || return 1
+    for tok in 'ran,' 'ran)' 'ran`' 'ran '; do
+        a="$(_fpe "Bug x (finder: $tok y)")" || return 1
+        [ "$a" = "$want" ] || { echo "kept a note: $tok"; return 1; }
+    done
+    for tok in range traced_x inferredly; do
+        a="$(_fpe "Bug x (finder: $tok y)")" || return 1
+        [ "$a" != "$want" ] || { echo "cut a non-level: $tok"; return 1; }
+    done
+}
+
+@test "fingerprint --entry: a leading location's link target ends at its closing parenthesis" {
+    local a b plain
+    a="$(_fpe '- [a/b.sh:12](https://example.test/y#L12)—Timeout ignored')" || return 1
+    b="$(_fpe '- [a/b.sh:12](https://example.test/y#L12)—Deadline ignored')" || return 1
+    [ "$a" != "$b" ] || return 1
+    a="$(_fpe '- [a.sh:12](https://example.test/y)Timeout ignored')" || return 1
+    [ "$a" = "$(_fpe 'Timeout ignored')" ] || return 1
+    plain="$(_fpe 'Session cookie is not httpOnly')" || return 1
+    a="$(_fpe '- [app/(auth)/p.tsx:12](https://example.test/o/r/blob/aaaa/app/(auth)/p.tsx#L12) Session cookie is not httpOnly')" || return 1
+    b="$(_fpe '- [app/(auth)/p.tsx:40](https://example.test/o/r/blob/bbbb/app/(auth)/p.tsx#L40) Session cookie is not httpOnly')" || return 1
+    [ "$a" = "$plain" ] || return 1
+    [ "$b" = "$plain" ] || return 1
+    a="$(_fpe '- [a.sh:12](https://example.test/y#L12 Timeout ignored')" || return 1
+    [ "$a" = "$(_fpe 'Timeout ignored')" ] || return 1
+    a="$(_fpe '- [src/a.ts:12](https://example.test/a)(already raised by alice)')" || return 1
+    b="$(_fpe '- [src/a.ts:40](https://example.test/b)(already raised by alice)')" || return 1
+    [ "$a" != "$b" ]
+}
+
+@test "fingerprint --entry: the reviewers' note templates are cut exactly as the skills write them" {
+    local scout="$DOTFILES_DIR/.claude/skills/scout-reviewer/SKILL.md"
+    local ranger="$DOTFILES_DIR/.claude/skills/ranger-reviewer/SKILL.md"
+    local want line f note got
+    want="$(_fpe '- [file:line] Issue description')" || return 1
+    [ "$(grep -cF -- '- [file:line] Issue description (' "$scout")" -ge 2 ] || return 1
+    [ "$(grep -cF -- '- [file:line] Issue description (' "$ranger")" -ge 1 ] || return 1
+    grep -F -- '- [file:line] Issue description (' "$scout" | grep -qF '(Scout confidence:' || return 1
+    grep -F -- '- [file:line] Issue description (' "$ranger" | grep -qF '(finder: traced' || return 1
+    while IFS= read -r line; do
+        got="$(_fpe "$line")" || return 1
+        [ "$got" = "$want" ] || { echo "note not cut: $line"; return 1; }
+    done < <(grep -hF -- '- [file:line] Issue description (' "$scout" "$ranger")
+    for f in "$scout" "$ranger"; do
+        note="$(sed -n 's/.*ending its entry'"'"'s first line with `\(([^`]*)\)`.*/\1/p' "$f" | head -n 1)"
+        [ -n "$note" ] || { echo "no repeated-blocker note in $f"; return 1; }
+        got="$(_fpe "- [file:line] Issue description $note")" || return 1
+        [ "$got" = "$want" ] || { echo "note not cut: $note"; return 1; }
+    done
 }
 
 @test "fingerprint --entry: the reviewers' bracketed tags are dropped" {

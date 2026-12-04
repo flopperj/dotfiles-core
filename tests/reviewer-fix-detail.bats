@@ -309,7 +309,8 @@ setup() {
     grep -qF 'without the suggested fix that follows it' "$BABYSIT" || return 1
     grep -qF 'The script removes only what it can identify as changing between reviews of the same finding: a leading list marker, a leading `[path:line]` or permalink, `http://` and `https://` URLs, each ending at a space or at the first character outside printable ASCII, the reviewers'"'"' bracketed tags, a confidence, verdict or `(already raised by <author>)` note and everything after it, whatever stands before the note'"'"'s parenthesis, and line references written as `#LNN`, or as `dir/file.ext:NN` outside a URL of another scheme;' "$BABYSIT" || return 1
     grep -qF 'it keeps link text, what follows a URL from its first character outside printable ASCII, `line NN`, ports, in a URL of any other scheme too, and every other number' "$BABYSIT" || return 1
-    grep -qF 'Printable ASCII text joined to a URL with no space goes with the URL.' "$BABYSIT" || return 1
+    grep -qF 'Printable ASCII text joined to a URL with no space goes with the URL, except after an entry'"'"'s leading link target, which ends at its own closing parenthesis: text joined after that parenthesis is kept.' "$BABYSIT" || return 1
+    ! grep -qF 'Printable ASCII text joined to a URL with no space goes with the URL.' "$BABYSIT" || return 1
     ! grep -qF 'text glued to the end of a URL' "$BABYSIT" || return 1
     grep -qF 'as does a line reference it keeps (`line NN`, `file.ext:NN` with no directory, or one inside a URL of another scheme) when the line moves, or the rest of a URL after a character outside ASCII when that part changes' "$BABYSIT" || return 1
     ! grep -qF 'or permalink, URLs, the reviewers' "$BABYSIT" || return 1
