@@ -39,6 +39,8 @@ The default (peer) voice obeys a hard budget on ceremony:
 
 **Escape hatch:** a **Blocking** finding whose mechanism cannot be conveyed in two sentences may exceed the ceiling — lead with the concern in sentence one and keep the mechanism to a short second paragraph. The budget is a bar on ceremony, never on information needed to act: when in doubt between terse and actionable, choose actionable.
 
+The budget counts a comment's visible sentences only. The collapsed fix-detail block under them (§ FIX-DETAIL) is outside it: its fixed fields are evidence, not ceremony, and it carries no praise either.
+
 ### Tone reference patterns
 
 **Peer (default — one-sentence question or observation, within the density budget):**

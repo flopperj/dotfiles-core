@@ -109,7 +109,7 @@ When `swarm_mode: true` is set, Cyrus adjusts its completion behavior:
     (plus `unbounded` if present)
   - If `ticket_complexity` is absent, default to the code auditor.
   If the reviewer passes with no blocking issues, report success to the
-  swarm orchestrator. If it finds issues, report them as blockers.
+  swarm orchestrator. If it finds issues, report them as blockers, each entry as the reviewer wrote it, with its fix-detail lines (`ranger-reviewer` SKILL.md § FIX-DETAIL). On the swarm's `team-lead-waves` workflow path, the team-lead result keeps only a one-paragraph `summary` of the review, so these lines do not reach the swarm's `fix N` that way.
   A review that is unfinished by the next sentence has not passed,
   whatever else it says, and it does not change `status`, which is what it
   would be without it (`success` when nothing blocks the implementation):

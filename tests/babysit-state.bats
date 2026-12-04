@@ -125,7 +125,7 @@ teardown() {
       "explicitly_named": true,
       "ci_failures": {"lint": 2, "unit": 1},
       "fix_attempts": 1,
-      "blocker_fingerprints": ["src/a.ts|lint|unused-var"],
+      "blocker_fingerprints": ["fp-774717288"],
       "last_review": {"sha": "abc123", "ci": "SUCCESS", "reviewDecision": "APPROVED", "blockers": 0},
       "approved": true,
       "status": "watching"
@@ -145,7 +145,8 @@ teardown() {
     echo "$output" | jq -e '.ci_failures.lint == 2'
     echo "$output" | jq -e '.ci_failures.unit == 1'
     echo "$output" | jq -e '.fix_attempts == 1'
-    echo "$output" | jq -e '.blocker_fingerprints[0] == "src/a.ts|lint|unused-var"'
+    echo "$output" | jq -e '.blocker_fingerprints[0] == "fp-774717288"'
+    echo "$output" | jq -e '.blocker_fingerprints[0] | test("^fp-[0-9]+$")'
     echo "$output" | jq -e '.last_review.ci == "SUCCESS"'
     echo "$output" | jq -e '.last_review.reviewDecision == "APPROVED"'
     echo "$output" | jq -e '.last_review.blockers == 0'

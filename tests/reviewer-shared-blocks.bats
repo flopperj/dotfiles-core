@@ -1,9 +1,10 @@
 #!/usr/bin/env bats
 # Structural tests for the shared reviewer contract blocks and their generator.
 #
-# The four blocks (TONE-CALIBRATION, ANCHOR-CONSTRAINTS, FINDINGS-CRITIQUE,
-# VERIFY-THEN-DRAFT) are byte-identical across the two reviewer SKILL.md files
-# and are generated from .claude/_shared/reviewer-blocks/ fragments by
+# The shared blocks (TONE-CALIBRATION, ANCHOR-CONSTRAINTS, FINDINGS-CRITIQUE,
+# VERIFY-THEN-DRAFT, REVIEW-BODY-FORMAT, INTENT-AND-PRIOR-COMMENTS, FIX-DETAIL)
+# are byte-identical across the two reviewer SKILL.md files and are generated
+# from .claude/_shared/reviewer-blocks/ fragments by
 # scripts/reviewer-blocks-gen.sh.
 #
 # Hermeticity: every generator run and every committed-state check happens in
@@ -27,7 +28,7 @@ FRAGMENTS_DIR="$DOTFILES_DIR/.claude/_shared/reviewer-blocks"
 RANGER_SKILL="$DOTFILES_DIR/.claude/skills/ranger-reviewer/SKILL.md"
 SCOUT_SKILL="$DOTFILES_DIR/.claude/skills/scout-reviewer/SKILL.md"
 
-REVIEWER_BLOCK_KEYS="tone-calibration anchor-constraints findings-critique verify-then-draft review-body-format intent-and-prior-comments"
+REVIEWER_BLOCK_KEYS="tone-calibration anchor-constraints findings-critique verify-then-draft review-body-format intent-and-prior-comments fix-detail"
 
 # setup_file/teardown_file override the test_helper versions: same exports,
 # plus a snapshot of the real tree so teardown_file can prove the suite

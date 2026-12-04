@@ -2,8 +2,9 @@
 # babysit-gate.sh — the deterministic decision core for the /babysit-prs skill.
 #
 # Every subcommand is a PURE function: JSON/args in, a decision token + reason on
-# stdout, exit 0, NO side effects. The script never touches gh / Slack / git —
-# the SKILL.md Actor prose owns all I/O. This file only decides. jq is required.
+# stdout, exit 0 (1, with a message on stderr, on an error), NO side effects.
+# The script never touches gh / Slack / git — the SKILL.md Actor prose owns all
+# I/O. This file only decides. jq is required.
 #
 # WHY the gate is shaped this way (the precedence flip — read before editing):
 #   Merge eligibility USED to be "authored_by_me OR explicitly_named". It is NOW
@@ -15,7 +16,7 @@
 #   held only by the SIZE blast-radius signal (never by foreign-authorship), since
 #   approving others' PRs is the entire point.
 #
-# Subcommands (each pure; token + reason on stdout; exit 0):
+# Subcommands (each pure; token + reason on stdout; exit 0, or 1 on an error):
 #   decide        --action <comment|approve|fix|merge> --pr <facts> --flags <flags>
 #                   -> "ALLOW" | "HOLD:<reason>"
 #   merge-gate    --pr <facts>            -> "ALLOW" | "HOLD:<condition>"
@@ -23,12 +24,16 @@
 #                   -> "high:<reason>" | "low"
 #   flake-tick    --check <name> --conclusion <SUCCESS|FAILURE|PENDING|NEUTRAL> \
 #                 --prior <state-json> [--new-sha]   -> updated count for the check
-#   fingerprint   --file <path> --category <cat> --claim <text> [--line <n>]
+#   fingerprint   --file <path> --category <cat> (--entry <text> | --claim <text>) [--line <n>]
 #                   -> a stable normalized token (line-number-independent;
 #                      --line is accepted for caller convenience and is
 #                      DELIBERATELY IGNORED — it never affects the token)
-#   converged?    --prior <fps-json> --surviving <fps-json>
-#                   -> "CONVERGED" | "STOP:non-convergence"
+#                      --entry is a review blocker's issue description; what varies between reviews of the same finding is removed first (_entry_core)
+#                      --claim is any other text, such as a CI check name, and is only normalized
+#   converged?    --prior <fp-array> --surviving <fp-array>
+#                   -> "CONVERGED" | "STOP:non-convergence"; each value a JSON
+#                      array of strings, anything else refused (exit 1); a
+#                      string is compared whole, never checked for the fp- form
 #   settle?       --pr <facts> --flags <flags>   -> "SETTLE" | "WATCHING"
 #   rearm?        --last <last_review-json> --pr <facts>
 #                   -> "REARM:<signal>" | "STAY-SETTLED"
@@ -83,6 +88,7 @@ FLAG_new_sha="false"
 FLAG_file=""
 FLAG_category=""
 FLAG_claim=""
+FLAG_entry=""
 FLAG_surviving=""
 FLAG_last=""
 FLAG_approved_sha=""
@@ -108,12 +114,14 @@ _parse_args() {
             --file)         FLAG_file="${2:-}";          shift 2 ;;
             --category)     FLAG_category="${2:-}";      shift 2 ;;
             --claim)        FLAG_claim="${2:-}";         shift 2 ;;
+            --entry)        FLAG_entry="${2:-}";         shift 2 ;;
             # --line is accepted for CALLER CONVENIENCE (a blocker's line number
-            # is natural to pass alongside file/category/claim) but is DELIBERATELY
-            # IGNORED by fingerprint: the token is defined to be line-independent
-            # (a finding that moved lines after an edit is the same finding), so
-            # accepting the value without using it lets tests actually exercise
-            # and prove that independence instead of asserting it by omission.
+            # is natural to pass alongside file, category and entry or claim) but
+            # is DELIBERATELY IGNORED by fingerprint: the token is defined to be
+            # line-independent (a finding that moved lines after an edit is the
+            # same finding), so accepting the value without using it lets tests
+            # actually exercise and prove that independence instead of asserting
+            # it by omission.
             # --line's value is intentionally discarded, not stored: fingerprint
             # accepts --line for caller convenience but never reads it — the
             # token is defined to be line-independent (see cmd_fingerprint).
@@ -496,11 +504,101 @@ cmd_flake_tick() {
 
 # ===========================================================================
 # Subcommand: fingerprint
-#   A stable token for a blocker: file + category + NORMALIZED claim. Line number
+#   A stable token for a blocker: file + category + normalized text. Line number
 #   is deliberately NOT part of the token (a finding that moved lines is the same
-#   finding). The claim is lowercased, punctuation stripped, and whitespace
-#   collapsed, so trivial wording drift collapses to the same fingerprint.
+#   finding). Normalizing lowercases, turns everything but letters and digits
+#   into single spaces and trims, so trivial wording drift collapses to the same
+#   fingerprint. Exactly one of --entry and --claim is given, and text with no
+#   letters or digits is refused rather than hashed.
 # ===========================================================================
+# Removes from a report entry's first line only what is known to change between
+# reviews of the same finding. Text it cannot identify is kept: an unknown
+# variation makes a finding look new, which the fix-attempt cap bounds, while
+# removing too much would merge two findings and stop the loop early.
+# Only web links change between reviews of one finding (a new sha or permalink),
+# so only http and https URLs are removed. A URL ends at a space or at the first
+# byte that is not printable ASCII. Printable ASCII text joined to it with no
+# space goes with it; what follows from that byte on is kept, which makes a
+# finding look new when that part changes. A leading location's link target
+# ends at its own closing parenthesis (nested pairs counted), or before a space
+# or such a byte if it does not close first; text joined after that parenthesis
+# is the issue. A URL of another scheme is part of the issue: a :NN inside it is
+# a port, never a line reference.
+# A note is cut from its "(" on, whatever stands before the parenthesis: a
+# space, a tab, a non-breaking space, a word, a URL or another "(". It is known
+# by its first words: "scout confidence", "already raised by", or "finder:"
+# and an evidence level that ends there, before a byte that is not a letter,
+# digit or underscore (spaces, tabs and one backtick allowed before the level),
+# so a call such as search(finder: x) or lookup(finder: range) quoted in the
+# issue is kept.
+# Plain POSIX awk (no alternation, intervals or brackets inside brackets) so
+# macOS awk, gawk and mawk agree. It runs byte-wise (LC_ALL=C): tolower then
+# changes only ASCII letters, so a position found in the lowered copy is the
+# same position in the original. Other letters pass through to _normalize_claim,
+# which runs in the caller's locale.
+_entry_core() {
+    printf '%s\n' "$1" | LC_ALL=C awk '
+    function is_level(l) {
+        return l ~ /^ran[^a-z0-9_]/ || l ~ /^traced[^a-z0-9_]/ || l ~ /^inferred[^a-z0-9_]/
+    }
+    NR == 1 {
+        s = " " $0 " "
+        sub(/^[ \t]*[-*+][ \t]+/, " ", s)
+        sub(/^[ \t]*[0-9]+[.)][ \t]+/, " ", s)
+        if (substr(s, 1, 2) == " [" && (e = index(s, "]")) > 0) {
+            loc = substr(s, 3, e - 3)
+            if (loc !~ /[ \t]/ && index(loc, "://") == 0 && (loc ~ /:[0-9]+/ || loc ~ /#L[0-9]+/)) {
+                s = substr(s, e + 1)
+                if (substr(s, 1, 1) == "(") {
+                    d = 0
+                    for (j = 1; j <= length(s); j++) {
+                        c = substr(s, j, 1)
+                        if (c == "(") d++
+                        else if (c == ")") { if (--d == 0) { j++; break } }
+                        else if (c < "!" || c > "~") break
+                    }
+                    s = substr(s, j)
+                }
+                s = " " s
+            }
+        }
+        t = tolower(s); off = 0
+        while ((i = index(substr(t, off + 1), "(")) > 0) {
+            p = off + i
+            rest = substr(t, p + 1)
+            lvl = ""
+            if (index(rest, "finder:") == 1) {
+                lvl = substr(rest, 8)
+                sub(/^[ \t]*`?/, "", lvl)
+            }
+            if (index(rest, "scout confidence") == 1 || index(rest, "already raised by") == 1 || is_level(lvl)) {
+                s = substr(s, 1, p - 1)
+                break
+            }
+            off = p
+        }
+        gsub(/https?:\/\/[!-~]*/, "", s)
+        n = split("repo-context GAP PARTIAL INJECTION", tags, " ")
+        for (k = 1; k <= n; k++) {
+            tag = " [" tags[k] "]"
+            while ((i = index(s, tag)) > 0) s = substr(s, 1, i) substr(s, i + length(tag))
+        }
+        gsub(/#L[0-9]+(-L?[0-9]+)?/, "", s)
+        rest = s; out = ""
+        while (match(rest, /[.][A-Za-z0-9]+:[0-9]+(-[0-9]+)?(:[0-9]+)?/)) {
+            pre = substr(rest, 1, RSTART - 1)
+            w = pre
+            sub(/.*[ \t]/, "", w)
+            m = substr(rest, RSTART, RLENGTH)
+            c = index(m, ":")
+            if (index(w, "/") > 0 && index(w, "://") == 0) out = out pre substr(m, 1, c - 1)
+            else out = out pre m
+            rest = substr(rest, RSTART + RLENGTH)
+        }
+        print out rest
+    }'
+}
+
 _normalize_claim() {
     # lowercase -> strip non-alphanumeric-or-space -> collapse whitespace -> trim
     printf '%s' "$1" \
@@ -516,7 +614,18 @@ cmd_fingerprint() {
     [ -n "$FLAG_category" ] || _die "fingerprint requires --category"
 
     local norm token
-    norm="$(_normalize_claim "$FLAG_claim")"
+    if [ -n "$FLAG_entry" ] && [ -n "$FLAG_claim" ]; then
+        _die "fingerprint takes --entry or --claim, not both"
+    elif [ -n "$FLAG_entry" ]; then
+        norm="$(_normalize_claim "$(_entry_core "$FLAG_entry")")"
+        [ -n "$norm" ] || norm="$(_normalize_claim "$(printf '%s\n' "$FLAG_entry" | sed -n 1p)")"
+        [ -n "$norm" ] || _die "fingerprint: --entry has no letters or digits"
+    elif [ -n "$FLAG_claim" ]; then
+        norm="$(_normalize_claim "$FLAG_claim")"
+        [ -n "$norm" ] || _die "fingerprint: --claim has no letters or digits"
+    else
+        _die "fingerprint requires --entry or --claim"
+    fi
     # A short, stable hash keeps the token compact and line-number-independent.
     token="$(printf '%s\037%s\037%s' "$FLAG_file" "$FLAG_category" "$norm" \
         | cksum | awk '{print $1}')"
@@ -528,27 +637,35 @@ cmd_fingerprint() {
 #   A blocker present BEFORE a fix that is STILL present after survived the
 #   dispatch. >=1 surviving prior fingerprint => STOP (non-convergence). A fresh
 #   blocker not in the prior set is progress, not non-convergence.
+#   A value that is not a JSON array of strings, an absent one included, is
+#   refused rather than read as an empty set: a malformed set must never come
+#   out as CONVERGED.
 # ===========================================================================
 cmd_converged() {
     _parse_args "$@"
-    local prior="${FLAG_prior:-[]}" surviving="${FLAG_surviving:-[]}"
+    local prior="$FLAG_prior" surviving="$FLAG_surviving"
+    _fp_array "$prior" \
+        || _die "converged?: --prior must be a JSON array of fingerprint strings"
+    _fp_array "$surviving" \
+        || _die "converged?: --surviving must be a JSON array of fingerprint strings"
 
     # Count surviving fingerprints that were also in the prior set.
     local overlap
     overlap="$(jq -n \
         --argjson prior "$prior" \
         --argjson surviving "$surviving" \
-        '[ $surviving[] | select( . as $s | $prior | index($s) ) ] | length' \
-        2>/dev/null || echo 0)"
-    case "$overlap" in
-        ''|*[!0-9]*) overlap=0 ;;
-    esac
+        '[ $surviving[] | select( . as $s | $prior | index($s) ) ] | length')" \
+        || _die "converged?: could not compare the fingerprint sets"
 
     if [ "$overlap" -ge 1 ]; then
         printf 'STOP:non-convergence\n'
         return 0
     fi
     printf 'CONVERGED\n'
+}
+
+_fp_array() {
+    jq -en --argjson v "$1" '$v | type == "array" and all(.[]; type == "string")' >/dev/null 2>&1
 }
 
 # ===========================================================================
